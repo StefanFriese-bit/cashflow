@@ -1,10 +1,10 @@
 import { useState } from 'preact/hooks';
 import { diffDays, nice, short } from '../engine/dates';
 import { money, round2 } from '../engine/money';
-import { goalStatus, loanStatus, toGBP } from '../engine/plan';
+import { goalStatus, loanStatus, toGBP, twinRepayment } from '../engine/plan';
 import type { Goal, Loan, Note, State } from '../engine/types';
 import { live } from '../engine/types';
-import { newId, saveGoal, saveLoan, saveNote, saveRepayment } from '../store';
+import { deleteRepayment, newId, saveGoal, saveLoan, saveNote, saveRepayment } from '../store';
 import { Field, Icon, MoneyInput, Sheet } from '../ui';
 import type { Nav } from '../app';
 
@@ -61,6 +61,11 @@ export function Loans({ state, today, nav }: { state: State; today: string; nav:
                   {l.remaining > 0.5 && l.clearOn && <> · planned to be clear on <b style={{ color: 'var(--ink)' }}>{nice(l.clearOn)}</b> ({diffDays(l.clearOn, today)} days)</>}
                   {l.remaining > 0.5 && !l.clearOn && <> · {plannedTotal ? `${money(l.shortfall, l.loan.currency)} not yet planned` : 'no repayments planned yet'}</>}
                 </div>
+                {l.paid - l.loan.principal > 0.5 && (
+                  <div class="small" role="alert" style={{ marginTop: '6px', padding: '6px 10px', borderRadius: '8px', background: 'var(--warn-soft)', color: 'var(--warn)' }}>
+                    {money(l.paid - l.loan.principal, l.loan.currency)} more than was borrowed. Check the history for a repayment entered twice.
+                  </div>
+                )}
                 {l.planned.length > 0 && l.remaining > 0.5 && (
                   <div style={{ marginTop: '10px' }}>
                     {l.planned.slice(0, 3).map((o) => (
@@ -90,7 +95,15 @@ export function Loans({ state, today, nav }: { state: State; today: string; nav:
                           {r.date ? short(r.date) : r.note || 'No date'}
                           {r.date && r.note && <span class="muted"> · {r.note}</span>}
                         </span>
-                        <b class="num">{money(r.amount, l.loan.currency)}</b>
+                        <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          <b class="num">{money(r.amount, l.loan.currency)}</b>
+                          {!r.id.startsWith('rep-') && (
+                            <button class="btn small ghost" aria-label={`Remove repayment ${r.date || ''} ${money(r.amount, l.loan.currency)}`}
+                              onClick={() => { if (confirm(`Remove the ${money(r.amount, l.loan.currency)} repayment${r.date ? ` of ${short(r.date)}` : ''}?`)) deleteRepayment(r.id); }}>
+                              Remove
+                            </button>
+                          )}
+                        </span>
                       </div>
                     ))}
                     {l.loan.note && <p class="muted small">{l.loan.note}</p>}
@@ -170,6 +183,7 @@ function RepaymentSheet({ state, loanId, today, onClose }: { state: State; loanI
   const [amt, setAmt] = useState<number | null>(null);
   const [date, setDate] = useState(today);
   const [note, setNote] = useState('');
+  const twin = amt && date ? twinRepayment(state, loanId, round2(amt), date) : undefined;
   return (
     <Sheet title={`Repayment · ${loan.name}`} onClose={onClose}>
       <p class="muted small" style={{ marginTop: '0px' }}>For a repayment made outside the planned payments. (Ticking a planned loan payment off records it here by itself.)</p>
@@ -182,8 +196,13 @@ function RepaymentSheet({ state, loanId, today, onClose }: { state: State; loanI
       <Field label="Note">
         <input class="input" value={note} onInput={(e) => setNote((e.target as HTMLInputElement).value)} />
       </Field>
+      {twin && (
+        <div class="small" role="alert" style={{ margin: '0 0 10px', padding: '8px 10px', borderRadius: '8px', background: 'var(--warn-soft)', color: 'var(--warn)' }}>
+          Already recorded: {money(twin.amount, loan.currency)} on {twin.date ? short(twin.date) : 'no date'}{twin.note ? ` (${twin.note})` : ''}. Saving adds it a second time.
+        </div>
+      )}
       <button class="btn primary block" disabled={!amt} onClick={() => { saveRepayment({ id: newId('r'), loan: loanId, date, amount: round2(amt!), note: note || undefined, u: 0 }); onClose(); }}>
-        Save
+        {twin ? 'Save anyway' : 'Save'}
       </button>
     </Sheet>
   );

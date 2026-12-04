@@ -213,3 +213,20 @@ describe('money and dates', () => {
     expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
   });
 });
+
+describe('loan repayments are never counted twice', () => {
+  test('a repayment of the same amount within 7 days is found as a twin', async () => {
+    const { twinRepayment } = await import('../src/engine/plan');
+    const s = fixture();
+    s.loans['janet'] = { id: 'janet', name: 'Janet', currency: 'ZAR', principal: 65000, u: 1 };
+    s.repayments['r-hand'] = { id: 'r-hand', loan: 'janet', date: '2026-11-27', amount: 6500, u: 2 };
+    expect(twinRepayment(s, 'janet', 6500, '2026-11-27')?.id).toBe('r-hand');
+    expect(twinRepayment(s, 'janet', 6500, '2026-12-03')?.id).toBe('r-hand');
+    expect(twinRepayment(s, 'janet', 6500, '2026-12-05')).toBeUndefined(); // next month's payment
+    expect(twinRepayment(s, 'janet', 6000, '2026-11-27')).toBeUndefined(); // different amount
+    expect(twinRepayment(s, 'other', 6500, '2026-11-27')).toBeUndefined(); // different loan
+    expect(twinRepayment(s, 'janet', 6500, '2026-11-27', 'r-hand')).toBeUndefined(); // itself
+    s.repayments['r-hand'] = { ...s.repayments['r-hand'], del: true };
+    expect(twinRepayment(s, 'janet', 6500, '2026-11-27')).toBeUndefined(); // removed lines do not count
+  });
+});

@@ -1,5 +1,5 @@
 import { addDays, addMonths, daysInMonth, diffDays, iso, monthEnd, monthStart, ordinal, parse, short, weekStart, weekday, ymd, dayName, monthName } from './dates';
-import type { Balance, Currency, ISODate, Item, Occ, Schedule, State } from './types';
+import type { Balance, Currency, ISODate, Item, Occ, Repayment, Schedule, State } from './types';
 import { live } from './types';
 
 // ---------- money ----------
@@ -370,6 +370,14 @@ export function loanStatus(state: State, loanId: string, today: ISODate) {
     if (left <= 0.5) clearOn = o.date;
   }
   return { loan, reps, paid, remaining, planned, clearOn, shortfall: Math.max(0, left) };
+}
+
+/** A repayment already on this loan that looks like the same money: same amount, within 7 days.
+ *  Used so ticking off a planned payment and adding it by hand never count it twice. */
+export function twinRepayment(state: State, loanId: string, amount: number, date: ISODate, exceptId?: string): Repayment | undefined {
+  return live(state.repayments).find(
+    (r) => r.loan === loanId && r.id !== exceptId && Math.abs(r.amount - amount) < 0.5 && !!r.date && Math.abs(diffDays(r.date, date)) <= 7,
+  );
 }
 
 export function goalStatus(state: State, goalId: string, today: ISODate) {

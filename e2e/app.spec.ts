@@ -148,3 +148,36 @@ test('sync: connecting loads the shared plan, a change is saved back', async ({ 
   expect(saved.overrides['sa|2026-11-11'].paid.by).toBe('a');
   expect(saved.repayments['rep-sa|2026-11-11'].amount).toBe(2000);
 });
+
+test('loans: a repayment is never counted twice (hand entry + ticking off)', async ({ page }) => {
+  await open(page, '2026-11-11T09:00:00Z', '#/loans');
+  const card = page.getByRole('region', { name: 'Loan Family' });
+  await expect(card).toContainText('Paid R6,000 of R10,000');
+  // enter the 11 Nov R2,000 by hand
+  await card.getByRole('button', { name: 'Repayment' }).click();
+  let dlg = page.getByRole('dialog');
+  await dlg.getByRole('textbox').first().fill('2000');
+  await expect(dlg.getByRole('alert')).toBeHidden();
+  await dlg.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(card).toContainText('Paid R8,000 of R10,000');
+  // entering it again warns
+  await card.getByRole('button', { name: 'Repayment' }).click();
+  dlg = page.getByRole('dialog');
+  await dlg.getByRole('textbox').first().fill('2000');
+  await expect(dlg.getByRole('alert')).toContainText('Already recorded');
+  await expect(dlg.getByRole('button', { name: 'Save anyway' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dlg).toBeHidden();
+  // ticking off the planned payment for the same day replaces the hand line: still R8,000
+  await page.goto('#/today');
+  await page.getByRole('button', { name: 'Mark Card in rand as paid' }).first().click();
+  const confirmPaid = page.getByRole('dialog');
+  if (await confirmPaid.isVisible().catch(() => false)) await confirmPaid.getByRole('button', { name: /Paid|Save/ }).first().click();
+  await expect(page.getByRole('button', { name: /Card in rand: paid/ }).first()).toBeVisible();
+  await page.goto('#/loans');
+  await expect(card).toContainText('Paid R8,000 of R10,000');
+  await card.getByRole('button', { name: /History/ }).click();
+  await expect(card).toContainText('Card in rand');
+  await expect(card.getByRole('button', { name: /Remove repayment/ })).toHaveCount(1); // only the Jan hand line can be removed
+  await noSideScroll(page);
+});

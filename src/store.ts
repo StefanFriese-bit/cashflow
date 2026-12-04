@@ -4,6 +4,7 @@ import type { Balance, CollectionName, Goal, Item, Loan, Note, Occ, Override, Re
 import { emptyState } from './engine/types';
 import { readFile, writeFile, SyncError, type Conn } from './sync/github';
 import { todayUK } from './engine/dates';
+import { twinRepayment } from './engine/plan';
 
 const K_STATE = 'cashflow-state-v1';
 const K_DIRTY = 'cashflow-dirty';
@@ -129,6 +130,10 @@ export function markPaid(occ: Occ, amount: number, on: string) {
   changeOne(occ, { paid: { on, amount, by: me() || '' } });
   if (occ.item.loan) {
     const id = `rep-${occ.key}`;
+    // Already entered by hand with "+ Repayment"? Replace that line, so the money is counted once
+    // (and un-ticking takes it off again).
+    const twin = twinRepayment(state, occ.item.loan, amount, on, id);
+    if (twin && !twin.id.startsWith('rep-')) put('repayments', { ...twin, del: true });
     put('repayments', { id, loan: occ.item.loan, date: on, amount, note: occ.item.name, u: 0 });
   }
 }
@@ -150,6 +155,10 @@ export function saveLoan(l: Loan) {
 }
 export function saveRepayment(r: Repayment) {
   put('repayments', r);
+}
+export function deleteRepayment(id: string) {
+  const r = state.repayments[id];
+  if (r) put('repayments', { ...r, del: true });
 }
 export function saveGoal(g: Goal) {
   put('goals', g);
