@@ -180,7 +180,8 @@ export function nextOccurrence(state: State, item: Item, today: ISODate): Occ | 
 // allocation to the week"). He removes a payment once it is paid, so one still on the list is still to come out —
 // even when its day has passed. A bank figure entered on Thursday therefore still has every payment of that week
 // that is on the list to come, Monday's included. Older weeks are settled by the newer figure.
-// Ticked-off payments keep their real day (the day they were paid).
+// Ticked-off payments do NOT count in the balances at all (Stefan 08/12/2026: "if I've marked it as ticked then it shouldn't
+// be included in the sums") — he ticks a payment once the bank figure he typed already has it, so ticking = removing for the sums.
 const anchorWeeks = new WeakMap<State, Map<string, ISODate>>();
 
 /** The day a payment counts for the balances: its own day, or later in its week if a bank figure was entered after it. */
@@ -211,11 +212,11 @@ export function balanceAt(state: State, account: string, date: ISODate, occs?: O
   if (!anchor) return 0;
   if (anchor.date <= date) {
     const list = occs ?? occurrences(state, weekStart(anchor.date), date);
-    return anchor.amount + list.filter((o) => o.item.account === account && inRange(balDate(state, o), anchor.date, date)).reduce((s, o) => s + o.gbp, 0);
+    return anchor.amount + list.filter((o) => o.item.account === account && !o.paid && inRange(balDate(state, o), anchor.date, date)).reduce((s, o) => s + o.gbp, 0);
   }
   // before the first balance entered: walk backwards
   const list = occs ?? occurrences(state, addDays(date, 1), addDays(anchor.date, -1));
-  return anchor.amount - list.filter((o) => o.item.account === account && o.date > date && balDate(state, o) < anchor.date).reduce((s, o) => s + o.gbp, 0);
+  return anchor.amount - list.filter((o) => o.item.account === account && !o.paid && o.date > date && balDate(state, o) < anchor.date).reduce((s, o) => s + o.gbp, 0);
 }
 
 function inRange(d: ISODate, from: ISODate, to: ISODate): boolean {
@@ -276,7 +277,7 @@ export function dailyBalances(state: State, account: string, from: ISODate, to: 
   let bal = balanceAt(state, account, addDays(from, -1), occs);
   const anchors = live(state.balances).filter((b) => b.account === account);
   const mine = occs
-    .filter((o) => o.item.account === account)
+    .filter((o) => o.item.account === account && !o.paid)
     .map((o) => ({ d: balDate(state, o), gbp: o.gbp }))
     .sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
   let i = 0;

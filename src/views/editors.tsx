@@ -48,6 +48,11 @@ export function OccSheet({ state, occKey, onClose, onEditItem }: { state: State;
             <Icon name="check" /> {item.kind === 'income' ? 'Mark as received' : 'Mark as paid'}
           </button>
         )}
+        {occ && !occ.paid && !skipped && mode !== 'paid' && (
+          <button class="btn small" onClick={() => { changeOne(fake, { skip: true }); onClose(); }} aria-label={`Remove ${item.name} from this week`}>
+            <Icon name="skip" /> Remove
+          </button>
+        )}
       </div>
 
       <div class="card flat" style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
@@ -483,8 +488,9 @@ export function ItemEditor({ state, item: initial, onClose }: { state: State; it
         )}
       </div>
       {confirmDelete && (
-        <div class="card flat" style={{ marginTop: '12px' }}>
-          {(s.kind === 'monthly' || s.kind === 'weekly' || s.kind === 'once') && (
+        <div class="card flat" style={{ marginTop: '12px' }} ref={(el) => { if (el) requestAnimationFrame(() => el.scrollIntoView({ behavior: 'smooth', block: 'end' })); }}>
+          {/* "stop from today" only when something is still to come — on a finished one-off it would change nothing (Stefan 08/12/2026) */}
+          {(s.kind === 'monthly' || s.kind === 'weekly' || (s.kind === 'once' && s.dates.some((d) => d >= today))) && (
             <button class="btn block" style={{ marginBottom: '8px' }} onClick={() => {
               const sch: Schedule = s.kind === 'once' ? { ...s, dates: s.dates.filter((d) => d < today) } : { ...s, end: addDays(today, -1) };
               saveItem({ ...it, schedule: sch });

@@ -1870,3 +1870,13 @@ table.grid td.cell button {
   font-weight: 500;
   opacity: 0.8;
 }
+
+.master-done summary {
+  list-style: none;
+}
+.master-done summary::-webkit-details-marker {
+  display: none;
+}
+.master-done[open] summary span:last-child {
+  visibility: hidden;
+}

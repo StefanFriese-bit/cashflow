@@ -186,14 +186,20 @@ function Master({ state, today, nav, people }: { state: State; today: string; na
     <>
       <h2 class="section">Every payment, per person</h2>
       <p class="muted small" style={{ marginTop: '-6px' }}>
-        The master list. Tap a payment to change or delete it; “Add” makes a new one. The right-hand figure is what it costs a month, averaged over the next 12 months.
+        The master list. Tap a payment to change or delete it; “Add” makes a new one. For a regular payment the right-hand figure is what it costs a month (averaged over the next 12 months); a one-off shows its full amount and its date. Totals count the regular payments.
       </p>
       <div class="cols even">
         {people.map((p) => {
-          const mine = items.filter((i) => i.person === p.id);
+          const all = items.filter((i) => i.person === p.id);
+          // nothing left to come (a one-off already gone out, a payment that has ended) → the folded "Done" list at the bottom
+          const isDone = (i: Item) => i.schedule.kind !== 'none' && !nextOccurrence(state, i, today);
+          const mine = all.filter((i) => !isDone(i));
+          const done = all.filter(isDone);
           const groups = [...new Set(mine.map((i) => i.group))].sort((a, b) => groupRank(a) - groupRank(b) || a.localeCompare(b));
-          const out = mine.filter((i) => i.kind !== 'income').reduce((t, i) => t + (pm[i.id] || 0), 0);
-          const inc = mine.filter((i) => i.kind === 'income').reduce((t, i) => t + (pm[i.id] || 0), 0);
+          // a month = the regular payments; one-offs are shown in full on their own line, never spread over 12 months
+          const reg = (i: Item) => i.schedule.kind === 'monthly' || i.schedule.kind === 'weekly';
+          const out = mine.filter((i) => i.kind !== 'income' && reg(i)).reduce((t, i) => t + (pm[i.id] || 0), 0);
+          const inc = mine.filter((i) => i.kind === 'income' && reg(i)).reduce((t, i) => t + (pm[i.id] || 0), 0);
           return (
             <div class="master" data-person={p.id}>
               <div class="master-head">
@@ -210,7 +216,7 @@ function Master({ state, today, nav, people }: { state: State; today: string; na
               </div>
               {groups.map((g) => {
                 const list = mine.filter((i) => i.group === g).sort((a, b) => Math.abs(pm[b.id] || 0) - Math.abs(pm[a.id] || 0) || a.name.localeCompare(b.name));
-                const tot = list.reduce((t, i) => t + (pm[i.id] || 0), 0);
+                const tot = list.filter(reg).reduce((t, i) => t + (pm[i.id] || 0), 0);
                 return (
                   <div class="card tight">
                     <div class="master-grp">
@@ -224,6 +230,17 @@ function Master({ state, today, nav, people }: { state: State; today: string; na
                 );
               })}
               {!mine.length && <div class="empty">No payments yet.</div>}
+              {done.length > 0 && (
+                <details class="card tight master-done">
+                  <summary class="master-grp" style={{ cursor: 'pointer' }}>
+                    <span>Done — nothing left to pay ({done.length})</span>
+                    <span>show</span>
+                  </summary>
+                  {done.map((i) => (
+                    <MasterRow state={state} i={i} today={today} nav={nav} perMonth={0} />
+                  ))}
+                </details>
+              )}
             </div>
           );
         })}
@@ -235,6 +252,7 @@ function Master({ state, today, nav, people }: { state: State; today: string; na
 function MasterRow({ state, i, today, nav, perMonth }: { state: State; i: Item; today: string; nav: Nav; perMonth: number }) {
   const next = nextOccurrence(state, i, today);
   const end = scheduleEndText(i.schedule);
+  const once = i.schedule.kind === 'once';
   return (
     <button class="li tap master-row" data-item={i.id} onClick={() => nav.openItem(i.id)} aria-label={`${i.name}: change or delete`}>
       <span class="grow" style={{ minWidth: '0px', textAlign: 'left' }}>
@@ -244,15 +262,22 @@ function MasterRow({ state, i, today, nav, perMonth }: { state: State; i: Item; 
             {i.amount ? money(i.amount, i.currency) : '—'} · {scheduleText(i.schedule)}
           </span>
           {end && <span>· {end}</span>}
-          {next ? <span>· next {nice(next.date)}</span> : i.schedule.kind !== 'none' && <span>· no more planned</span>}
+          {next ? <span>· next {nice(next.date)}{next.moved ? ` (moved from ${nice(next.orig)})` : ''}</span> : i.schedule.kind !== 'none' && <span>· no more planned</span>}
           {i.kind === 'budget' && <span class="tag">budget</span>}
           {i.kind === 'saving' && <span class="tag">saving</span>}
         </div>
       </span>
-      <span class="amt">
-        <span class={perMonth > 0 ? 'pos' : ''}>{Math.abs(perMonth) < 0.005 ? '—' : money(perMonth, 'GBP', { plus: true })}</span>
-        <small>a month</small>
-      </span>
+      {once ? (
+        <span class="amt">
+          <span class={next && next.gbp > 0 ? 'pos' : ''}>{next ? money(next.gbp, 'GBP', { plus: true }) : '—'}</span>
+          <small>{next ? `once · ${nice(next.date)}` : 'once · done'}</small>
+        </span>
+      ) : (
+        <span class="amt">
+          <span class={perMonth > 0 ? 'pos' : ''}>{Math.abs(perMonth) < 0.005 ? '—' : money(perMonth, 'GBP', { plus: true })}</span>
+          <small>a month</small>
+        </span>
+      )}
     </button>
   );
 }

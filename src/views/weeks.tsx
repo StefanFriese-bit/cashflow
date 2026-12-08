@@ -7,7 +7,7 @@ import { live } from '../engine/types';
 import { Icon, Seg } from '../ui';
 import { OccRow } from './rows';
 import { BalanceSheet } from './today';
-import { changeOne } from '../store';
+import { changeOne, me } from '../store';
 import type { Nav } from '../app';
 
 export const GROUP_ORDER = ['Income', 'Monthly debits', 'SA payments', 'Cars', 'House', 'Tax', 'Savings', 'Living', 'Subscriptions'];
@@ -27,7 +27,8 @@ const monthTitle = (ym: string) => `${monthName(+ym.slice(5, 7), true)} ${ym.sli
 
 export function Weeks({ state, today, nav, wide }: { state: State; today: string; nav: Nav; wide: boolean }) {
   const [view, setView] = useState<'list' | 'sheet'>(() => (wide ? 'sheet' : 'list'));
-  const [who, setWho] = useState<Who>('all');
+  // starts on YOUR payments (Stefan 08/12/2026: "primarily for my cash flow"); Both / the other person one tap away
+  const [who, setWho] = useState<Who>(() => { const m = me(); return m && state.people[m] && !state.people[m].del ? (m as Who) : 'all'; });
   const [back, setBack] = useState(0);
   const [ahead, setAhead] = useState(16);
   const people = live(state.people);

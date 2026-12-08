@@ -70,11 +70,12 @@ test('payments: check a guessed day, then change a payment’s date for every mo
 test('one payment: move it and skip it, the week shows it', async ({ page }) => {
   await open(page, '2026-11-10T09:00:00Z', '#/weeks');
   if (await page.getByRole('tab', { name: 'List' }).getAttribute('aria-selected') !== 'true') await page.getByRole('tab', { name: 'List' }).click();
+  await page.getByRole('tab', { name: 'Both' }).click(); // Weeks starts on your own payments since 08/12/2026
   await page.locator('[data-occ="ctax|2026-12-01"]').getByRole('button').first().click();
   const dlg = page.getByRole('dialog');
   await dlg.getByRole('button', { name: 'Move this one to another date' }).click();
   await dlg.locator('input[type=date]').fill('2026-12-04');
-  await dlg.getByRole('button', { name: 'Move' }).click();
+  await dlg.getByRole('button', { name: 'Move', exact: true }).click();
   await expect(dlg).toContainText('planned 1 Dec');
   await dlg.getByRole('button', { name: 'Close' }).click();
   await expect(page.locator('[data-occ="ctax|2026-12-01"]')).toContainText('moved');
