@@ -92,9 +92,13 @@ export function OccSheet({ state, occKey, onClose, onEditItem }: { state: State;
 
       {mode === 'move' && (
         <div class="card flat">
-          <Field label="Move this one payment to" hint="Only this date moves. To change the day for every month, edit the whole payment.">
+          <Field label="Move this one payment to" hint="Only this date moves. To change the day for every month, edit the whole payment. On the Weeks sheet you can also drag it to another week.">
             <input class="input" type="date" value={moveTo} onInput={(e) => setMoveTo((e.target as HTMLInputElement).value)} />
           </Field>
+          <div class="row-btns" style={{ marginBottom: '8px' }}>
+            <button class="btn small" onClick={() => setMoveTo(addDays(moveTo || shownDate, -7))}>← A week earlier</button>
+            <button class="btn small" onClick={() => setMoveTo(addDays(moveTo || shownDate, 7))}>A week later →</button>
+          </div>
           <div class="row-btns">
             <button class="btn primary" disabled={!moveTo} onClick={() => { changeOne(fake, { moveTo: moveTo === orig ? undefined : moveTo }); setMode(''); }}>
               Move
@@ -132,6 +136,15 @@ export function OccSheet({ state, occKey, onClose, onEditItem }: { state: State;
                 <span class="grow">Paid, but a different amount or date</span>
               </button>
             )
+          )}
+          {!occ?.paid && (
+            <button class="li" onClick={() => { const d = addDays(shownDate, 7); changeOne(fake, { moveTo: d === orig ? undefined : d }); onClose(); }}>
+              <Icon name="move" class="muted" />
+              <span class="grow">
+                Move to next week
+                <div class="meta">to {nice(addDays(shownDate, 7))}</div>
+              </span>
+            </button>
           )}
           {!occ?.paid && (
             <button class="li" onClick={() => { setMoveTo(shownDate); setMode('move'); }}>

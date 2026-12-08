@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'preact/hooks';
-import { addDays, monthName, nice, weekLabel, weekStart } from '../engine/dates';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { addDays, diffDays, monthName, nice, weekLabel, weekStart } from '../engine/dates';
 import { money } from '../engine/money';
 import { weeks, type WeekRow } from '../engine/plan';
 import type { Item, Occ, State } from '../engine/types';
@@ -7,6 +7,7 @@ import { live } from '../engine/types';
 import { Icon, Seg } from '../ui';
 import { OccRow } from './rows';
 import { BalanceSheet } from './today';
+import { changeOne } from '../store';
 import type { Nav } from '../app';
 
 export const GROUP_ORDER = ['Income', 'Monthly debits', 'SA payments', 'Cars', 'House', 'Tax', 'Savings', 'Living', 'Subscriptions'];
@@ -164,8 +165,10 @@ function SheetGrid({ state, rows, today, who, nav }: { state: State; rows: WeekR
   });
   const fmt = (v: number) => (Math.abs(v) < 0.005 ? '' : money(v, 'GBP', { exact: Math.abs(v) < 100 }));
   const [balDate, setBalDate] = useState<string | null>(null);
+  const drag = useCellDrag();
   return (
     <>
+    {drag.ghost}
     {balDate && <BalanceSheet state={state} today={today} date={balDate} onClose={() => setBalDate(null)} />}
     <div class="gridwrap">
       <table class="grid">
@@ -237,10 +240,20 @@ function SheetGrid({ state, rows, today, who, nav }: { state: State; rows: WeekR
                     const sum = list2.reduce((s, o) => s + o.gbp, 0);
                     const paid = list2.length > 0 && list2.every((o) => o.paid || o.item.kind === 'budget');
                     const changed = list2.some((o) => o.changed || o.moved);
+                    const movable = list2.filter((o) => !o.paid);
                     return (
-                      <td class={`cell ${col(w, ci)} ${paid && list2.some((o) => o.paid) ? 'paid' : ''} ${changed ? 'changed' : ''}`}>
+                      <td
+                        class={`cell ${col(w, ci)} ${paid && list2.some((o) => o.paid) ? 'paid' : ''} ${changed ? 'changed' : ''} ${drag.isFrom(i.id, w.start) ? 'dragging' : ''} ${drag.isOver(i.id, w.start) ? 'dropto' : ''}`}
+                        data-drop-item={i.id}
+                        data-drop-week={w.start}
+                      >
                         {list2.length > 0 && (
-                          <button onClick={() => nav.openOcc(list2[0].key)} title={list2.map((o) => `${nice(o.date)} ${money(o.amount, o.item.currency)}${o.paid ? ' · paid' : ''}`).join('\n')}>
+                          <button
+                            onClick={() => { if (!drag.swallowClick()) nav.openOcc(list2[0].key); }}
+                            onMouseDown={(e) => movable.length && drag.start(e, i.id, w.start, movable, fmt(sum))}
+                            onTouchStart={(e) => movable.length && drag.start(e, i.id, w.start, movable, fmt(sum))}
+                            title={list2.map((o) => `${nice(o.date)} ${money(o.amount, o.item.currency)}${o.paid ? ' · paid' : ''}`).join('\n') + (movable.length ? '\nDrag to another week to move it' : '')}
+                          >
                             <span class={sum > 0 ? 'pos' : ''}>{fmt(sum)}</span>
                           </button>
                         )}
@@ -292,4 +305,110 @@ function SheetGrid({ state, rows, today, who, nav }: { state: State; rows: WeekR
     </div>
     </>
   );
+}
+
+// ======================= drag a payment to another week (Stefan 08/12/2026) =======================
+// Mouse: press and move. Phone: press and hold (~0.35 s), then drag — a quick swipe still scrolls the sheet.
+// Dropping in another week of the SAME row moves each unpaid payment in that cell by whole weeks (same weekday);
+// dropping it back on its planned week puts it back on the plan.
+
+type DragState = { item: string; from: string; occs: Occ[]; label: string; x: number; y: number; over: string | null };
+
+export function moveByWeeks(occs: Pick<Occ, 'key' | 'item' | 'orig' | 'date'>[], from: string, to: string) {
+  const shift = diffDays(to, from);
+  if (!shift) return;
+  for (const o of occs) {
+    const d = addDays(o.date, shift);
+    changeOne(o, { moveTo: d === o.orig ? undefined : d });
+  }
+}
+
+function useCellDrag() {
+  const [d, setD] = useState<DragState | null>(null);
+  const live_ = useRef<DragState | null>(null);
+  const pending = useRef<{ item: string; from: string; occs: Occ[]; label: string; x: number; y: number; touch: boolean; timer?: number } | null>(null);
+  const swallow = useRef(false);
+  const set = (v: DragState | null) => { live_.current = v; setD(v); };
+
+  useEffect(() => {
+    const pt = (e: MouseEvent | TouchEvent) => ('touches' in e ? e.touches[0] || e.changedTouches[0] : e);
+    const overAt = (x: number, y: number, item: string) => {
+      const el = document.elementFromPoint(x, y)?.closest('[data-drop-week]') as HTMLElement | null;
+      return el && el.dataset.dropItem === item ? el.dataset.dropWeek! : null;
+    };
+    const begin = (x: number, y: number) => {
+      const p = pending.current!;
+      if (p.timer) clearTimeout(p.timer);
+      pending.current = null;
+      try { navigator.vibrate?.(15); } catch { /* not on iPhone */ }
+      set({ item: p.item, from: p.from, occs: p.occs, label: p.label, x, y, over: p.from });
+    };
+    const move = (e: MouseEvent | TouchEvent) => {
+      const q = pt(e);
+      if (!q) return;
+      const isTouch = 'touches' in e;
+      const p = pending.current;
+      if (p && p.touch !== isTouch) return; // a finger press ignores mouse signals (and the other way round)
+      if (p) {
+        const far = Math.abs(q.clientX - p.x) + Math.abs(q.clientY - p.y) > 8;
+        if (far && p.touch) { clearTimeout(p.timer); pending.current = null; return; } // a swipe: let the sheet scroll
+        if (far) begin(q.clientX, q.clientY);
+        return;
+      }
+      const cur = live_.current;
+      if (!cur) return;
+      if (e.cancelable) e.preventDefault(); // no scrolling while carrying a payment
+      set({ ...cur, x: q.clientX, y: q.clientY, over: overAt(q.clientX, q.clientY, cur.item) });
+    };
+    const end = () => {
+      const p = pending.current;
+      if (p) { clearTimeout(p.timer); pending.current = null; }
+      const cur = live_.current;
+      if (!cur) return;
+      swallow.current = true;
+      setTimeout(() => (swallow.current = false), 400);
+      if (cur.over && cur.over !== cur.from) moveByWeeks(cur.occs, cur.from, cur.over);
+      set(null);
+    };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && live_.current) { swallow.current = true; set(null); } };
+    document.addEventListener('mousemove', move);
+    document.addEventListener('touchmove', move, { passive: false });
+    document.addEventListener('mouseup', end);
+    document.addEventListener('touchend', end);
+    document.addEventListener('touchcancel', end);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('mousemove', move);
+      document.removeEventListener('touchmove', move);
+      document.removeEventListener('mouseup', end);
+      document.removeEventListener('touchend', end);
+      document.removeEventListener('touchcancel', end);
+      document.removeEventListener('keydown', esc);
+    };
+  }, []);
+
+  return {
+    start(e: MouseEvent | TouchEvent, item: string, from: string, occs: Occ[], label: string) {
+      const touch = 'touches' in e;
+      if (!touch && (e as MouseEvent).button !== 0) return;
+      const q = touch ? (e as TouchEvent).touches[0] : (e as MouseEvent);
+      pending.current = { item, from, occs, label, x: q.clientX, y: q.clientY, touch };
+      if (touch) pending.current.timer = window.setTimeout(() => pending.current && begin2(q.clientX, q.clientY), 350);
+      function begin2(x: number, y: number) {
+        const p = pending.current!;
+        pending.current = null;
+        try { navigator.vibrate?.(15); } catch { /* not on iPhone */ }
+        set({ item: p.item, from: p.from, occs: p.occs, label: p.label, x, y, over: p.from });
+      }
+    },
+    swallowClick: () => swallow.current,
+    isFrom: (item: string, w: string) => !!d && d.item === item && d.from === w,
+    isOver: (item: string, w: string) => !!d && d.item === item && d.over === w && w !== d.from,
+    ghost: d ? (
+      <div class="dragghost" style={{ left: `${d.x + 12}px`, top: `${d.y - 34}px` }}>
+        {d.occs[0].item.name} {d.label}
+        <small>{d.over && d.over !== d.from ? `→ week of ${weekLabel(d.over)}` : 'drop on another week'}</small>
+      </div>
+    ) : null,
+  };
 }
