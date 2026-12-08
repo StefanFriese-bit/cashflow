@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { addDays, addMonths, monthEnd, monthName, monthStart, nice, ymd } from '../engine/dates';
 import { money } from '../engine/money';
-import { monthSummary, nextOccurrence, occurrences, scheduleText, scheduleEndText, type MonthSummary } from '../engine/plan';
+import { monthSummary, nextOccurrence, occurrences, scheduleText, type MonthSummary } from '../engine/plan';
 import type { Item, Person, State } from '../engine/types';
 import { live } from '../engine/types';
 import { Icon, Seg } from '../ui';
@@ -181,103 +181,123 @@ function perMonthByItem(state: State, today: string): Record<string, number> {
 
 function Master({ state, today, nav, people }: { state: State; today: string; nav: Nav; people: Person[] }) {
   const pm = perMonthByItem(state, today);
-  const items = live(state.items);
+  const [open, setOpen] = useState<Record<string, boolean>>({ __income: true });
+  const toggle = (g: string) => setOpen((o) => ({ ...o, [g]: !o[g] }));
+  const ids = people.map((p) => p.id);
+  const all = live(state.items).filter((i) => ids.includes(i.person));
+  // nothing left to come (a one-off already gone out, a payment that has ended) → the folded "Done" group at the bottom
+  const isDone = (i: Item) => i.schedule.kind !== 'none' && !nextOccurrence(state, i, today);
+  // a month = the regular payments; a one-off shows in full on its line, never spread over 12 months
+  const reg = (i: Item) => i.schedule.kind === 'monthly' || i.schedule.kind === 'weekly';
+  const current = all.filter((i) => !isDone(i));
+  const done = all.filter(isDone);
+  const income = current.filter((i) => i.kind === 'income');
+  const spend = current.filter((i) => i.kind !== 'income');
+  const groups = [...new Set(spend.map((i) => i.group))].sort((a, b) => groupRank(a) - groupRank(b) || a.localeCompare(b));
+  const tot = (list: Item[], pid: string) => list.filter((i) => i.person === pid && reg(i)).reduce((t, i) => t + (pm[i.id] || 0), 0);
+  const byAmount = (a: Item, b: Item) => Math.abs(pm[b.id] || 0) - Math.abs(pm[a.id] || 0) || a.name.localeCompare(b.name);
+  const inc = ids.map((pid) => tot(income, pid));
+  const out = ids.map((pid) => tot(spend, pid));
+  const outAll = out.reduce((t, v) => t + v, 0);
+
+  const head = (key: string, label: string, list: Item[], cls = '') => (
+    <tr class={`cat ${cls} ${open[key] ? 'open' : ''}`} onClick={() => toggle(key)}>
+      <td>
+        <span class="caret">{open[key] ? '▾' : '▸'}</span> {label} <small class="muted">{list.length}</small>
+      </td>
+      {ids.map((pid) => {
+        const v = tot(list, pid);
+        return <td class={`num ${v > 0 ? 'pos' : ''}`}>{Math.abs(v) < 0.005 ? '' : money(v)}</td>;
+      })}
+    </tr>
+  );
+  const rows = (key: string, list: Item[]) =>
+    open[key] &&
+    [...list].sort(byAmount).map((i) => {
+      const next = nextOccurrence(state, i, today);
+      const once = i.schedule.kind === 'once';
+      const v = once ? next?.gbp ?? 0 : pm[i.id] || 0;
+      return (
+        <tr class="item tap" data-item={i.id} onClick={() => nav.openItem(i.id)}>
+          <td>
+            <div class="name">{i.name}</div>
+            <div class="meta">
+              {i.amount ? money(i.amount, i.currency) : '—'} · {scheduleText(i.schedule)}
+              {next && ` · next ${nice(next.date)}${next.moved ? ` (moved from ${nice(next.orig)})` : ''}`}
+            </div>
+          </td>
+          {ids.map((pid) => (
+            <td class={`num ${v > 0 ? 'pos' : ''}`}>
+              {pid === i.person && (Math.abs(v) < 0.005 ? '—' : money(v))}
+              {pid === i.person && once && next && <small>once</small>}
+            </td>
+          ))}
+        </tr>
+      );
+    });
+
   return (
     <>
       <h2 class="section">Every payment, per person</h2>
       <p class="muted small" style={{ marginTop: '-6px' }}>
-        The master list. Tap a payment to change or delete it; “Add” makes a new one. For a regular payment the right-hand figure is what it costs a month (averaged over the next 12 months); a one-off shows its full amount and its date. Totals count the regular payments.
+        Like your spreadsheet: a month on average over the next 12 months. Tap a section to open it, a payment to change or delete it. A one-off shows in full and is not in the totals.
       </p>
-      <div class="cols even">
-        {people.map((p) => {
-          const all = items.filter((i) => i.person === p.id);
-          // nothing left to come (a one-off already gone out, a payment that has ended) → the folded "Done" list at the bottom
-          const isDone = (i: Item) => i.schedule.kind !== 'none' && !nextOccurrence(state, i, today);
-          const mine = all.filter((i) => !isDone(i));
-          const done = all.filter(isDone);
-          const groups = [...new Set(mine.map((i) => i.group))].sort((a, b) => groupRank(a) - groupRank(b) || a.localeCompare(b));
-          // a month = the regular payments; one-offs are shown in full on their own line, never spread over 12 months
-          const reg = (i: Item) => i.schedule.kind === 'monthly' || i.schedule.kind === 'weekly';
-          const out = mine.filter((i) => i.kind !== 'income' && reg(i)).reduce((t, i) => t + (pm[i.id] || 0), 0);
-          const inc = mine.filter((i) => i.kind === 'income' && reg(i)).reduce((t, i) => t + (pm[i.id] || 0), 0);
-          return (
-            <div class="master" data-person={p.id}>
-              <div class="master-head">
-                <span class={`who ${p.tone}`}>
-                  <span class={`pdot ${p.tone}`} />
-                  {p.name}
-                </span>
-                <span class="small muted grow">
-                  {mine.length} payments · {money(inc)} in · {money(-out)} out a month
-                </span>
-                <button class="btn small primary" onClick={() => nav.newItem(p.id)} aria-label={`Add a payment for ${p.name}`}>
-                  <Icon name="plus" /> Add
-                </button>
-              </div>
-              {groups.map((g) => {
-                const list = mine.filter((i) => i.group === g).sort((a, b) => Math.abs(pm[b.id] || 0) - Math.abs(pm[a.id] || 0) || a.name.localeCompare(b.name));
-                const tot = list.filter(reg).reduce((t, i) => t + (pm[i.id] || 0), 0);
-                return (
-                  <div class="card tight">
-                    <div class="master-grp">
-                      <span>{g}</span>
-                      <span class="num">{money(tot)} a month</span>
-                    </div>
-                    {list.map((i) => (
-                      <MasterRow state={state} i={i} today={today} nav={nav} perMonth={pm[i.id] || 0} />
-                    ))}
-                  </div>
-                );
+      <div class="card tight mtable-wrap">
+        <table class="mtable">
+          <thead>
+            <tr>
+              <th />
+              {people.map((p) => (
+                <th>
+                  <span class={`who ${p.tone}`}>
+                    <span class={`pdot ${p.tone}`} />
+                    {p.name}
+                  </span>
+                  <button class="btn small ghost" onClick={() => nav.newItem(p.id)} aria-label={`Add a payment for ${p.name}`}>
+                    <Icon name="plus" /> Add
+                  </button>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {head('__income', 'Money in', income, 'income')}
+            {rows('__income', income)}
+            {groups.map((g) => {
+              const list = spend.filter((i) => i.group === g);
+              return (
+                <>
+                  {head(g, g, list)}
+                  {rows(g, list)}
+                </>
+              );
+            })}
+            {done.length > 0 && head('__done', 'Done — nothing left to pay', done, 'done')}
+            {done.length > 0 && rows('__done', done)}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td>Money in</td>
+              {inc.map((v) => <td class="num pos">{money(v)}</td>)}
+            </tr>
+            <tr>
+              <td>Going out</td>
+              {out.map((v) => <td class="num">{money(v)}</td>)}
+            </tr>
+            <tr class="left">
+              <td>Left over</td>
+              {ids.map((_, k) => {
+                const v = inc[k] + out[k];
+                return <td class={`num ${v < 0 ? 'neg' : ''}`}>{money(v)}</td>;
               })}
-              {!mine.length && <div class="empty">No payments yet.</div>}
-              {done.length > 0 && (
-                <details class="card tight master-done">
-                  <summary class="master-grp" style={{ cursor: 'pointer' }}>
-                    <span>Done — nothing left to pay ({done.length})</span>
-                    <span>show</span>
-                  </summary>
-                  {done.map((i) => (
-                    <MasterRow state={state} i={i} today={today} nav={nav} perMonth={0} />
-                  ))}
-                </details>
-              )}
-            </div>
-          );
-        })}
+            </tr>
+            <tr class="share">
+              <td>Share of the costs</td>
+              {out.map((v) => <td class="num">{outAll ? `${Math.round((v / outAll) * 100)}%` : '—'}</td>)}
+            </tr>
+          </tfoot>
+        </table>
       </div>
     </>
-  );
-}
-
-function MasterRow({ state, i, today, nav, perMonth }: { state: State; i: Item; today: string; nav: Nav; perMonth: number }) {
-  const next = nextOccurrence(state, i, today);
-  const end = scheduleEndText(i.schedule);
-  const once = i.schedule.kind === 'once';
-  return (
-    <button class="li tap master-row" data-item={i.id} onClick={() => nav.openItem(i.id)} aria-label={`${i.name}: change or delete`}>
-      <span class="grow" style={{ minWidth: '0px', textAlign: 'left' }}>
-        <div class="name">{i.name}</div>
-        <div class="meta">
-          <span>
-            {i.amount ? money(i.amount, i.currency) : '—'} · {scheduleText(i.schedule)}
-          </span>
-          {end && <span>· {end}</span>}
-          {next ? <span>· next {nice(next.date)}{next.moved ? ` (moved from ${nice(next.orig)})` : ''}</span> : i.schedule.kind !== 'none' && <span>· no more planned</span>}
-          {i.kind === 'budget' && <span class="tag">budget</span>}
-          {i.kind === 'saving' && <span class="tag">saving</span>}
-        </div>
-      </span>
-      {once ? (
-        <span class="amt">
-          <span class={next && next.gbp > 0 ? 'pos' : ''}>{next ? money(next.gbp, 'GBP', { plus: true }) : '—'}</span>
-          <small>{next ? `once · ${nice(next.date)}` : 'once · done'}</small>
-        </span>
-      ) : (
-        <span class="amt">
-          <span class={perMonth > 0 ? 'pos' : ''}>{Math.abs(perMonth) < 0.005 ? '—' : money(perMonth, 'GBP', { plus: true })}</span>
-          <small>a month</small>
-        </span>
-      )}
-    </button>
   );
 }

@@ -1880,3 +1880,112 @@ table.grid td.cell button {
 .master-done[open] summary span:last-child {
   visibility: hidden;
 }
+
+/* Stef & Susan master list as a spreadsheet (Stefan 08/12/2026) */
+.mtable-wrap {
+  padding: 0px;
+  overflow: hidden;
+}
+table.mtable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+table.mtable th,
+table.mtable td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: middle;
+}
+table.mtable th:not(:first-child),
+table.mtable td:not(:first-child) {
+  text-align: right;
+  width: 110px;
+  white-space: nowrap;
+}
+table.mtable thead th {
+  background: var(--card-2);
+  font-weight: 700;
+}
+table.mtable thead th .who {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+table.mtable thead th .btn {
+  display: flex;
+  margin: 2px 0 0 auto;
+  min-height: 28px;
+  padding: 2px 6px;
+}
+table.mtable tr.cat {
+  cursor: pointer;
+  background: var(--bg-deep);
+  font-weight: 700;
+}
+table.mtable tr.cat td:first-child {
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+table.mtable tr.cat .caret {
+  display: inline-block;
+  width: 12px;
+}
+table.mtable tr.cat.income {
+  background: color-mix(in srgb, var(--good) 16%, var(--card));
+}
+table.mtable tr.cat.done {
+  opacity: 0.7;
+}
+table.mtable tr.item {
+  cursor: pointer;
+}
+table.mtable tr.item:hover {
+  background: var(--a-soft);
+}
+table.mtable tr.item .name {
+  font-weight: 600;
+}
+table.mtable tr.item .meta {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+table.mtable td.num {
+  font-variant-numeric: tabular-nums;
+}
+table.mtable td.num small {
+  display: block;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+table.mtable .pos {
+  color: var(--good);
+}
+table.mtable .neg {
+  color: var(--bad);
+}
+table.mtable tfoot td {
+  font-weight: 700;
+  background: var(--card-2);
+}
+table.mtable tfoot tr.left td {
+  font-size: 16px;
+  border-top: 2px solid var(--ink-3);
+}
+table.mtable tfoot tr.share td {
+  font-weight: 500;
+  color: var(--ink-2);
+}
+@media (max-width: 600px) {
+  table.mtable th,
+  table.mtable td {
+    padding: 8px 8px;
+  }
+  table.mtable th:not(:first-child),
+  table.mtable td:not(:first-child) {
+    width: 84px;
+  }
+}
