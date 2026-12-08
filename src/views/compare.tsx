@@ -1,8 +1,8 @@
 import { useState } from 'preact/hooks';
-import { addMonths, monthEnd, monthName, monthStart, ymd } from '../engine/dates';
+import { addDays, addMonths, monthEnd, monthName, monthStart, nice, ymd } from '../engine/dates';
 import { money } from '../engine/money';
-import { monthSummary, occurrences, type MonthSummary } from '../engine/plan';
-import type { State } from '../engine/types';
+import { monthSummary, nextOccurrence, occurrences, scheduleText, scheduleEndText, type MonthSummary } from '../engine/plan';
+import type { Item, Person, State } from '../engine/types';
 import { live } from '../engine/types';
 import { Icon, Seg } from '../ui';
 import { OccRow } from './rows';
@@ -149,6 +149,8 @@ export function Compare({ state, today, nav }: { state: State; today: string; na
         </div>
       </div>
 
+      <Master state={state} today={today} nav={nav} people={[L, R]} />
+
       {mode === 'month' && (
         <>
           <h2 class="section" style={{ justifyContent: 'space-between' }}>
@@ -164,5 +166,93 @@ export function Compare({ state, today, nav }: { state: State; today: string; na
         </>
       )}
     </div>
+  );
+}
+
+// ======================= every payment, per person (the master list) — Stefan 08/12/2026 =======================
+
+/** Each payment's planned pounds per month, averaged over the next 12 months (skipped ones still count: this is the plan). */
+function perMonthByItem(state: State, today: string): Record<string, number> {
+  const first = monthStart(addMonths(today, 1));
+  const out: Record<string, number> = {};
+  for (const o of occurrences(state, first, addDays(addMonths(first, 12), -1), { includeSkipped: true })) out[o.item.id] = (out[o.item.id] || 0) + o.gbp / 12;
+  return out;
+}
+
+function Master({ state, today, nav, people }: { state: State; today: string; nav: Nav; people: Person[] }) {
+  const pm = perMonthByItem(state, today);
+  const items = live(state.items);
+  return (
+    <>
+      <h2 class="section">Every payment, per person</h2>
+      <p class="muted small" style={{ marginTop: '-6px' }}>
+        The master list. Tap a payment to change or delete it; “Add” makes a new one. The right-hand figure is what it costs a month, averaged over the next 12 months.
+      </p>
+      <div class="cols even">
+        {people.map((p) => {
+          const mine = items.filter((i) => i.person === p.id);
+          const groups = [...new Set(mine.map((i) => i.group))].sort((a, b) => groupRank(a) - groupRank(b) || a.localeCompare(b));
+          const out = mine.filter((i) => i.kind !== 'income').reduce((t, i) => t + (pm[i.id] || 0), 0);
+          const inc = mine.filter((i) => i.kind === 'income').reduce((t, i) => t + (pm[i.id] || 0), 0);
+          return (
+            <div class="master" data-person={p.id}>
+              <div class="master-head">
+                <span class={`who ${p.tone}`}>
+                  <span class={`pdot ${p.tone}`} />
+                  {p.name}
+                </span>
+                <span class="small muted grow">
+                  {mine.length} payments · {money(inc)} in · {money(-out)} out a month
+                </span>
+                <button class="btn small primary" onClick={() => nav.newItem(p.id)} aria-label={`Add a payment for ${p.name}`}>
+                  <Icon name="plus" /> Add
+                </button>
+              </div>
+              {groups.map((g) => {
+                const list = mine.filter((i) => i.group === g).sort((a, b) => Math.abs(pm[b.id] || 0) - Math.abs(pm[a.id] || 0) || a.name.localeCompare(b.name));
+                const tot = list.reduce((t, i) => t + (pm[i.id] || 0), 0);
+                return (
+                  <div class="card tight">
+                    <div class="master-grp">
+                      <span>{g}</span>
+                      <span class="num">{money(tot)} a month</span>
+                    </div>
+                    {list.map((i) => (
+                      <MasterRow state={state} i={i} today={today} nav={nav} perMonth={pm[i.id] || 0} />
+                    ))}
+                  </div>
+                );
+              })}
+              {!mine.length && <div class="empty">No payments yet.</div>}
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+function MasterRow({ state, i, today, nav, perMonth }: { state: State; i: Item; today: string; nav: Nav; perMonth: number }) {
+  const next = nextOccurrence(state, i, today);
+  const end = scheduleEndText(i.schedule);
+  return (
+    <button class="li tap master-row" data-item={i.id} onClick={() => nav.openItem(i.id)} aria-label={`${i.name}: change or delete`}>
+      <span class="grow" style={{ minWidth: '0px', textAlign: 'left' }}>
+        <div class="name">{i.name}</div>
+        <div class="meta">
+          <span>
+            {i.amount ? money(i.amount, i.currency) : '—'} · {scheduleText(i.schedule)}
+          </span>
+          {end && <span>· {end}</span>}
+          {next ? <span>· next {nice(next.date)}</span> : i.schedule.kind !== 'none' && <span>· no more planned</span>}
+          {i.kind === 'budget' && <span class="tag">budget</span>}
+          {i.kind === 'saving' && <span class="tag">saving</span>}
+        </div>
+      </span>
+      <span class="amt">
+        <span class={perMonth > 0 ? 'pos' : ''}>{Math.abs(perMonth) < 0.005 ? '—' : money(perMonth, 'GBP', { plus: true })}</span>
+        <small>a month</small>
+      </span>
+    </button>
   );
 }
