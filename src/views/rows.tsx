@@ -7,7 +7,7 @@ import { DateBox, Icon } from '../ui';
 /** One dated payment in a list: date, name, who, amount, and a tick to mark it paid. */
 export function OccRow({ state, o, today, onOpen, showDate = true, showRelative = false }: { state: State; o: Occ; today: string; onOpen: (key: string) => void; showDate?: boolean; showRelative?: boolean }) {
   const p = state.people[o.item.person];
-  const tickable = o.item.kind !== 'budget';
+  const tickable = true; // budgets can be ticked off too (Stefan 08/12/2026)
   const cur = o.item.currency;
   const rate = state.settings.rate;
   return (

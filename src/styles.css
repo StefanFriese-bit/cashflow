@@ -1777,3 +1777,20 @@ table.grid tr.addrow button.addlink svg {
 .kv b {
   white-space: nowrap;
 }
+
+/* the one-tap "Mark as paid" at the top of a payment (Stefan 08/12/2026) */
+.btn.markpaid {
+  margin-left: auto;
+}
+/* start-of-week balance cell: tap to enter the bank balance (Stefan 08/12/2026) */
+table.grid td.cell button.balbtn {
+  padding: 0px;
+  font: inherit;
+  color: inherit;
+  display: block;
+  min-height: 0px;
+  cursor: pointer;
+}
+table.grid td.cell button.balbtn small {
+  display: block;
+}

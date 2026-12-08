@@ -6,6 +6,7 @@ import type { Item, Occ, State } from '../engine/types';
 import { live } from '../engine/types';
 import { Icon, Seg } from '../ui';
 import { OccRow } from './rows';
+import { BalanceSheet } from './today';
 import type { Nav } from '../app';
 
 export const GROUP_ORDER = ['Income', 'Monthly debits', 'SA payments', 'Cars', 'House', 'Tax', 'Savings', 'Living', 'Subscriptions'];
@@ -162,7 +163,10 @@ function SheetGrid({ state, rows, today, who, nav }: { state: State; rows: WeekR
     else bands.push({ ym: monthOf(w), n: 1, w, i });
   });
   const fmt = (v: number) => (Math.abs(v) < 0.005 ? '' : money(v, 'GBP', { exact: Math.abs(v) < 100 }));
+  const [balDate, setBalDate] = useState<string | null>(null);
   return (
+    <>
+    {balDate && <BalanceSheet state={state} today={today} date={balDate} onClose={() => setBalDate(null)} />}
     <div class="gridwrap">
       <table class="grid">
         <thead>
@@ -190,14 +194,23 @@ function SheetGrid({ state, rows, today, who, nav }: { state: State; rows: WeekR
               {rows.map((w, i) => {
                 // a real figure you entered this week wins over the Monday estimate
                 const c = w.checked[a.id];
+                // tap the cell to type the bank balance (this week: today; another week: its Monday) — Stefan 08/12/2026
+                const balDay = today >= w.start && today <= addDays(w.start, 6) ? today : w.start;
+                const tip = `Tap to enter the ${a.name} balance for ${nice(balDay)}`;
                 return c ? (
-                  <td class={`cell checked ${col(w, i)} ${c.amount < 0 ? 'neg' : ''}`} title={`You entered ${money(c.amount)} as at the start of ${nice(c.date)}. The app had worked out ${money(w.open[a.id])} for Monday.`}>
-                    {money(c.amount)}
-                    <small class="chk">checked {nice(c.date).slice(0, 6).trim()}</small>
-                    <small class="was">Mon {money(w.open[a.id])}</small>
+                  <td class={`cell checked ${col(w, i)} ${c.amount < 0 ? 'neg' : ''}`} title={`You entered ${money(c.amount)} as at the start of ${nice(c.date)}. The app had worked out ${money(w.open[a.id])} for Monday. ${tip}.`}>
+                    <button class="balbtn" onClick={() => setBalDate(balDay)} aria-label={tip}>
+                      {money(c.amount)}
+                      <small class="chk">checked {nice(c.date).slice(0, 6).trim()}</small>
+                      <small class="was">Mon {money(w.open[a.id])}</small>
+                    </button>
                   </td>
                 ) : (
-                  <td class={`cell ${col(w, i)}`}>{money(w.open[a.id])}</td>
+                  <td class={`cell ${col(w, i)}`} title={tip}>
+                    <button class="balbtn" onClick={() => setBalDate(balDay)} aria-label={tip}>
+                      {money(w.open[a.id])}
+                    </button>
+                  </td>
                 );
               })}
             </tr>
@@ -277,5 +290,6 @@ function SheetGrid({ state, rows, today, who, nav }: { state: State; rows: WeekR
         </tbody>
       </table>
     </div>
+    </>
   );
 }

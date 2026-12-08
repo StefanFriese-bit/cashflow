@@ -32,7 +32,6 @@ export function OccSheet({ state, occKey, onClose, onEditItem }: { state: State;
   const rate = state.settings.rate;
   const planned = amountAt(item, orig);
   const fake: Pick<Occ, 'key' | 'item' | 'orig'> = { key: occKey, item, orig };
-  const isBudget = item.kind === 'budget';
   const shown = occ?.amount ?? planned;
   const shownDate = occ?.date ?? ov?.moveTo ?? orig;
 
@@ -43,6 +42,12 @@ export function OccSheet({ state, occKey, onClose, onEditItem }: { state: State;
         <span class="tag">{KIND_LABEL[item.kind]}</span>
         <span class="tag">{item.group}</span>
         {!item.dayConfirmed && <span class="tag warn">Day not confirmed</span>}
+        {/* the one-tap tick, top right, on EVERY payment (budgets included) — Stefan 08/12/2026 */}
+        {occ && !occ.paid && !skipped && mode !== 'paid' && (
+          <button class="btn small good markpaid" onClick={() => { markPaid(occ, shown, occ.date <= today ? occ.date : today); onClose(); }}>
+            <Icon name="check" /> {item.kind === 'income' ? 'Mark as received' : 'Mark as paid'}
+          </button>
+        )}
       </div>
 
       <div class="card flat" style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
@@ -67,11 +72,6 @@ export function OccSheet({ state, occKey, onClose, onEditItem }: { state: State;
         </Banner>
       )}
 
-      {!occ?.paid && !skipped && !isBudget && mode !== 'paid' && (
-        <button class="btn good block" style={{ marginBottom: '10px' }} onClick={() => { markPaid(occ!, shown, occ!.date <= today ? occ!.date : today); onClose(); }} disabled={!occ}>
-          <Icon name="check" /> {item.kind === 'income' ? 'It came in' : 'Paid'} — {money(shown, cur)}
-        </button>
-      )}
 
       {mode === 'paid' && occ && (
         <div class="card flat">
@@ -126,7 +126,6 @@ export function OccSheet({ state, occKey, onClose, onEditItem }: { state: State;
               <span class="grow">Not paid after all</span>
             </button>
           ) : (
-            !isBudget &&
             !skipped && (
               <button class="li" onClick={() => setMode('paid')}>
                 <Icon name="check" class="muted" />
