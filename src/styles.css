@@ -1989,3 +1989,10 @@ table.mtable tfoot tr.share td {
     width: 84px;
   }
 }
+/* Stef & Susan list: Leave out / Put back (Stefan 14/12/2026) */
+table.mtable tr.item .regbtn {
+  margin-top: 4px;
+  padding: 2px 8px;
+  font-size: 12px;
+  min-height: 0;
+}

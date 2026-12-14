@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { addDays, nice, ordinal, short, todayUK, monthName, weekday, dayName } from '../engine/dates';
 import { money, round2 } from '../engine/money';
-import { amountAt, occurrences, scheduleText, scheduleEndText, toGBP, nextOccurrence } from '../engine/plan';
+import { amountAt, isRegular, occurrences, scheduleText, scheduleEndText, toGBP, nextOccurrence } from '../engine/plan';
 import type { Currency, Item, ItemKind, Occ, Schedule, State } from '../engine/types';
 import { live } from '../engine/types';
 import { changeOne, deleteItem, markPaid, me, newId, saveItem, unmarkPaid } from '../store';
@@ -434,6 +434,7 @@ export function ItemEditor({ state, item: initial, onClose }: { state: State; it
       </button>
 
       <h2 class="section">More</h2>
+      <Switch label="Part of a normal month" sub={isRegular(it) ? 'Counted in the Stef & Susan totals.' : 'Left out of the Stef & Susan totals (a one-off). It still counts in your balances and weeks.'} checked={isRegular(it)} onChange={(v) => set({ regular: v })} />
       {it.kind !== 'budget' && it.kind !== 'income' && (
         <Switch label="Remind us" sub={`A notification ${state.settings.remindDays} days before, and the pop-up when the app opens.`} checked={it.remind} onChange={(v) => set({ remind: v })} />
       )}

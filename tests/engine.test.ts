@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { addDays, todayUK, weekStart } from '../src/engine/dates';
 import { merge, sameContent } from '../src/engine/merge';
 import { parseAmount, money } from '../src/engine/money';
-import { balanceAt, dueSoon, goalStatus, loanStatus, monthSummary, notTicked, occurrences, scheduleDates, scheduleText, weeks, lowestPoint } from '../src/engine/plan';
+import { balanceAt, isRegular, dueSoon, goalStatus, loanStatus, monthSummary, notTicked, occurrences, scheduleDates, scheduleText, weeks, lowestPoint } from '../src/engine/plan';
 import { morningMessage } from '../src/engine/remind';
 import { fixture } from './fixture';
 
@@ -164,6 +164,26 @@ describe('loans, goals, months', () => {
     const m = monthSummary(fixture(), '2026-12-01');
     expect(m.a.income).toBe(3000);
     expect(m.b.byGroup.House).toBe(200);
+  });
+  test('a normal month leaves out one-offs and anything left out by hand; the balances still count them (Stefan 14/12/2026)', () => {
+    const s = fixture();
+    s.items.bonus = { ...s.items.rent, id: 'bonus', name: 'Bonus', kind: 'income', person: 'a', amount: 500, schedule: { kind: 'once', dates: ['2026-12-10'] } };
+    s.items.vat = { ...s.items.rent, id: 'vat', name: 'VAT', person: 'b', amount: 800, schedule: { kind: 'monthly', days: [15], start: '2026-12-01' }, regular: false };
+    expect(isRegular(s.items.bonus)).toBe(false);
+    expect(isRegular(s.items.vat)).toBe(false);
+    expect(isRegular(s.items.rent)).toBe(true);
+    const all = monthSummary(s, '2026-12-01');
+    const normal = monthSummary(s, '2026-12-01', { regularOnly: true });
+    expect(all.a.income - normal.a.income).toBe(500);
+    expect(all.b.out - normal.b.out).toBe(800);
+    // kept on purpose: a one-off switched back in counts again
+    const kept = { ...s, items: { ...s.items, bonus: { ...s.items.bonus, regular: true } } };
+    expect(monthSummary(kept, '2026-12-01', { regularOnly: true }).a.income).toBe(normal.a.income + 500);
+    // balances are untouched by the flag
+    const acc = fixture().items.rent.account;
+    const before = balanceAt(fixture(), acc, '2026-12-31');
+    const t = fixture(); t.items.rent = { ...t.items.rent, regular: false };
+    expect(balanceAt(t, acc, '2026-12-31')).toBe(before);
   });
 });
 

@@ -328,8 +328,14 @@ export interface MonthSummary {
   left: number;
 }
 
-export function monthSummary(state: State, monthFirst: ISODate): Record<string, MonthSummary> {
-  const occs = occurrences(state, monthStart(monthFirst), monthEnd(monthFirst));
+/** Does this payment belong in a normal month? A one-off does not unless kept on purpose; anything can be left out. */
+export function isRegular(item: Item): boolean {
+  if (typeof item.regular === 'boolean') return item.regular;
+  return item.schedule.kind !== 'once';
+}
+
+export function monthSummary(state: State, monthFirst: ISODate, opts: { regularOnly?: boolean } = {}): Record<string, MonthSummary> {
+  const occs = occurrences(state, monthStart(monthFirst), monthEnd(monthFirst)).filter((o) => !opts.regularOnly || isRegular(o.item));
   const res: Record<string, MonthSummary> = {};
   for (const p of live(state.people)) res[p.id] = { month: monthStart(monthFirst), person: p.id, income: 0, out: 0, saved: 0, byGroup: {}, left: 0 };
   for (const o of occs) {

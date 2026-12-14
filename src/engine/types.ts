@@ -58,6 +58,10 @@ export interface Item extends Rec {
   /** A credit-card payment in rand: on pay day it gets whatever is left after the transfer to the UK.
    *  Unset = guessed from the name ("card"). */
   card?: boolean;
+  /** Part of a normal month? Unset = yes for a monthly/weekly payment, no for a one-off. false = left out of the
+   *  "normal month" picture on the Stef & Susan screen (a once-off VAT bill, a bonus) — it still counts in the balances.
+   *  Stefan 14/12/2026. */
+  regular?: boolean;
   note?: string;
 }
 

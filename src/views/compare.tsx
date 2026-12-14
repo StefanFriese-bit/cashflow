@@ -1,7 +1,8 @@
 import { useState } from 'preact/hooks';
 import { addDays, addMonths, monthEnd, monthName, monthStart, nice, ymd } from '../engine/dates';
 import { money } from '../engine/money';
-import { monthSummary, nextOccurrence, occurrences, scheduleText, type MonthSummary } from '../engine/plan';
+import { isRegular, monthSummary, nextOccurrence, occurrences, scheduleText, type MonthSummary } from '../engine/plan';
+import { saveItem } from '../store';
 import type { Item, Person, State } from '../engine/types';
 import { live } from '../engine/types';
 import { Icon, Seg } from '../ui';
@@ -13,7 +14,7 @@ function typical(state: State, today: string): Record<string, MonthSummary> {
   const acc: Record<string, MonthSummary> = {};
   const first = monthStart(addMonths(today, 1));
   for (let i = 0; i < 12; i++) {
-    const m = monthSummary(state, addMonths(first, i));
+    const m = monthSummary(state, addMonths(first, i), { regularOnly: true });
     for (const [pid, r] of Object.entries(m)) {
       const a = (acc[pid] ||= { month: first, person: pid, income: 0, out: 0, saved: 0, byGroup: {}, left: 0 });
       a.income += r.income / 12;
@@ -32,7 +33,7 @@ export function Compare({ state, today, nav }: { state: State; today: string; na
   const people = live(state.people).sort((a, b) => (a.tone < b.tone ? -1 : 1));
   const month = monthStart(addMonths(today, offset));
   const [y, m] = ymd(month);
-  const sum = mode === 'month' ? monthSummary(state, month) : typical(state, today);
+  const sum = mode === 'month' ? monthSummary(state, month, { regularOnly: true }) : typical(state, today);
   const [listFor, setListFor] = useState<string>(people[0]?.id || '');
   const [L, R] = people;
   if (!L || !R) return null;
@@ -56,7 +57,7 @@ export function Compare({ state, today, nav }: { state: State; today: string; na
       <h1 class="title">
         {L.name} &amp; {R.name}
       </h1>
-      <p class="subtitle">Who pays what, side by side.</p>
+      <p class="subtitle">Who pays what in a normal month, side by side. One-offs (a big tax bill, a bonus) are left out here — they still count in your balances.</p>
       <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap', marginBottom: '14px' }}>
         <Seg value={mode} onChange={setMode} options={[{ v: 'month', label: 'One month' }, { v: 'typical', label: 'Typical month' }]} />
         {mode === 'month' && (
@@ -187,14 +188,15 @@ function Master({ state, today, nav, people }: { state: State; today: string; na
   const all = live(state.items).filter((i) => ids.includes(i.person));
   // nothing left to come (a one-off already gone out, a payment that has ended) → the folded "Done" group at the bottom
   const isDone = (i: Item) => i.schedule.kind !== 'none' && !nextOccurrence(state, i, today);
-  // a month = the regular payments; a one-off shows in full on its line, never spread over 12 months
-  const reg = (i: Item) => i.schedule.kind === 'monthly' || i.schedule.kind === 'weekly';
+  // a normal month = the regular payments only; one-offs and anything he left out sit in their own folded group (Stefan 14/12/2026)
   const current = all.filter((i) => !isDone(i));
   const done = all.filter(isDone);
-  const income = current.filter((i) => i.kind === 'income');
-  const spend = current.filter((i) => i.kind !== 'income');
+  const regular = current.filter(isRegular);
+  const leftOut = current.filter((i) => !isRegular(i));
+  const income = regular.filter((i) => i.kind === 'income');
+  const spend = regular.filter((i) => i.kind !== 'income');
   const groups = [...new Set(spend.map((i) => i.group))].sort((a, b) => groupRank(a) - groupRank(b) || a.localeCompare(b));
-  const tot = (list: Item[], pid: string) => list.filter((i) => i.person === pid && reg(i)).reduce((t, i) => t + (pm[i.id] || 0), 0);
+  const tot = (list: Item[], pid: string) => list.filter((i) => i.person === pid && isRegular(i)).reduce((t, i) => t + (pm[i.id] || 0), 0);
   const byAmount = (a: Item, b: Item) => Math.abs(pm[b.id] || 0) - Math.abs(pm[a.id] || 0) || a.name.localeCompare(b.name);
   const inc = ids.map((pid) => tot(income, pid));
   const out = ids.map((pid) => tot(spend, pid));
@@ -225,6 +227,18 @@ function Master({ state, today, nav, people }: { state: State; today: string; na
               {i.amount ? money(i.amount, i.currency) : '—'} · {scheduleText(i.schedule)}
               {next && ` · next ${nice(next.date)}${next.moved ? ` (moved from ${nice(next.orig)})` : ''}`}
             </div>
+            {key !== '__done' && (
+              <button
+                class="btn small ghost regbtn"
+                data-regbtn={i.id}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  saveItem({ ...i, regular: !isRegular(i) });
+                }}
+              >
+                {isRegular(i) ? 'Leave out' : 'Put back'}
+              </button>
+            )}
           </td>
           {ids.map((pid) => (
             <td class={`num ${v > 0 ? 'pos' : ''}`}>
@@ -240,7 +254,7 @@ function Master({ state, today, nav, people }: { state: State; today: string; na
     <>
       <h2 class="section">Every payment, per person</h2>
       <p class="muted small" style={{ marginTop: '-6px' }}>
-        Like your spreadsheet: a month on average over the next 12 months. Tap a section to open it, a payment to change or delete it. A one-off shows in full and is not in the totals.
+        Like your spreadsheet: a normal month, on average over the next 12 months. Tap a section to open it, a payment to change or delete it. “Leave out” moves a payment that isn’t part of a normal month (a once-off tax bill, a bonus) out of the totals; “Put back” brings it back. Your balances and weeks don’t change.
       </p>
       <div class="card tight mtable-wrap">
         <table class="mtable">
@@ -272,6 +286,8 @@ function Master({ state, today, nav, people }: { state: State; today: string; na
                 </>
               );
             })}
+            {leftOut.length > 0 && head('__out', 'Left out — not a normal month', leftOut, 'done')}
+            {leftOut.length > 0 && rows('__out', leftOut)}
             {done.length > 0 && head('__done', 'Done — nothing left to pay', done, 'done')}
             {done.length > 0 && rows('__done', done)}
           </tbody>
