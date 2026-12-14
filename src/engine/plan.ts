@@ -1,6 +1,6 @@
 import { addDays, addMonths, daysInMonth, diffDays, iso, monthEnd, monthStart, ordinal, parse, short, weekStart, weekday, ymd, dayName, monthName } from './dates';
 import type { Balance, Currency, ISODate, Item, Occ, Repayment, Schedule, State } from './types';
-import { live } from './types';
+import { balAcct, balanceAccounts, live } from './types';
 
 // ---------- money ----------
 
@@ -196,7 +196,7 @@ export function balDate(state: State, o: Occ): ISODate {
     }
     anchorWeeks.set(state, m);
   }
-  const last = m.get(`${o.item.account}|${weekStart(o.date)}`);
+  const last = m.get(`${balAcct(state, o.item.account)}|${weekStart(o.date)}`);
   return last && last > o.date ? last : o.date;
 }
 
@@ -212,11 +212,11 @@ export function balanceAt(state: State, account: string, date: ISODate, occs?: O
   if (!anchor) return 0;
   if (anchor.date <= date) {
     const list = occs ?? occurrences(state, weekStart(anchor.date), date);
-    return anchor.amount + list.filter((o) => o.item.account === account && !o.paid && inRange(balDate(state, o), anchor.date, date)).reduce((s, o) => s + o.gbp, 0);
+    return anchor.amount + list.filter((o) => balAcct(state, o.item.account) === account && !o.paid && inRange(balDate(state, o), anchor.date, date)).reduce((s, o) => s + o.gbp, 0);
   }
   // before the first balance entered: walk backwards
   const list = occs ?? occurrences(state, addDays(date, 1), addDays(anchor.date, -1));
-  return anchor.amount - list.filter((o) => o.item.account === account && !o.paid && o.date > date && balDate(state, o) < anchor.date).reduce((s, o) => s + o.gbp, 0);
+  return anchor.amount - list.filter((o) => balAcct(state, o.item.account) === account && !o.paid && o.date > date && balDate(state, o) < anchor.date).reduce((s, o) => s + o.gbp, 0);
 }
 
 function inRange(d: ISODate, from: ISODate, to: ISODate): boolean {
@@ -238,7 +238,7 @@ export interface WeekRow {
 export function weeks(state: State, from: ISODate, count: number): WeekRow[] {
   const start = weekStart(from);
   const end = addDays(start, count * 7 - 1);
-  const accounts = live(state.accounts);
+  const accounts = balanceAccounts(state);
   // take every payment from the earliest balance entered so balances are exact
   const firstAnchor = live(state.balances).map((b) => b.date).sort()[0] || start;
   const occFrom = weekStart(firstAnchor < start ? firstAnchor : start);
@@ -277,7 +277,7 @@ export function dailyBalances(state: State, account: string, from: ISODate, to: 
   let bal = balanceAt(state, account, addDays(from, -1), occs);
   const anchors = live(state.balances).filter((b) => b.account === account);
   const mine = occs
-    .filter((o) => o.item.account === account && !o.paid)
+    .filter((o) => balAcct(state, o.item.account) === account && !o.paid)
     .map((o) => ({ d: balDate(state, o), gbp: o.gbp }))
     .sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
   let i = 0;

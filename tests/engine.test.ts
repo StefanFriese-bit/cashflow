@@ -74,6 +74,15 @@ describe('balances', () => {
     expect(balanceAt(s, 'acc1', '2026-11-08')).toBe(500);
     expect(balanceAt(s, 'acc1', '2026-11-11')).toBe(300);
   });
+  test('a payment from an account with no balance of its own (Nedbank) counts in the account it rolls into', () => {
+    const before = balanceAt(fixture(), 'acc1', '2026-11-30');
+    const s = fixture();
+    s.accounts.ned = { id: 'ned', name: 'SA bank', owner: 'a', countsIn: 'acc1', u: 1 };
+    s.items.nedpay = { ...s.items.sa, id: 'nedpay', name: 'SA thing', kind: 'bill', account: 'ned', currency: 'ZAR', amount: 400, schedule: { kind: 'once', dates: ['2026-11-20'] }, loan: undefined };
+    // R400 at R20 = £20 off the first account, and the SA bank carries no balance line of its own
+    expect(balanceAt(s, 'acc1', '2026-11-30')).toBe(before - 20);
+    expect(weeks(s, '2026-11-16', 1)[0].close.ned).toBeUndefined();
+  });
   test('a newer balance you type in wins over the plan', () => {
     const s = fixture();
     s.balances.b3 = { id: 'b3', account: 'acc1', date: '2026-11-11', amount: 1000, u: 2 };

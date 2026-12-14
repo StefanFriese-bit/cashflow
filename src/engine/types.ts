@@ -18,6 +18,9 @@ export interface Person extends Rec {
 export interface Account extends Rec {
   name: string; // e.g. the bank
   owner: string; // person id
+  /** An account with no balance of its own here: its payments count in this other account's figures
+   *  (Nedbank → Revolut, as the SA payments always were). Stefan 14/12/2026. */
+  countsIn?: string;
 }
 
 export type Schedule =
@@ -177,4 +180,14 @@ export function emptyState(now = Date.now()): State {
 
 export function live<T extends Rec>(m: Record<string, T>): T[] {
   return Object.values(m).filter((r) => !r.del);
+}
+
+/** The account whose balance a payment counts in. */
+export function balAcct(state: { accounts: Record<string, Account> }, id: string): string {
+  return state.accounts[id]?.countsIn || id;
+}
+
+/** The accounts that carry a balance (shown on Today, Weeks and the chart). */
+export function balanceAccounts(state: { accounts: Record<string, Account> }): Account[] {
+  return live(state.accounts).filter((a) => !a.countsIn);
 }

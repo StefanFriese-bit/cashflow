@@ -3,7 +3,7 @@ import { addDays, diffDays, monthName, nice, weekLabel, weekStart } from '../eng
 import { money } from '../engine/money';
 import { weeks, type WeekRow } from '../engine/plan';
 import type { Item, Occ, State } from '../engine/types';
-import { live } from '../engine/types';
+import { balAcct, balanceAccounts, live } from '../engine/types';
 import { Icon, Seg } from '../ui';
 import { OccRow } from './rows';
 import { BalanceSheet } from './today';
@@ -85,7 +85,7 @@ export function Weeks({ state, today, nav, wide }: { state: State; today: string
 function WeekCard({ state, w, today, filt, nav, who }: { state: State; w: WeekRow; today: string; filt: (o: Occ) => boolean; nav: Nav; who: Who }) {
   const isNow = today >= w.start && today <= w.end;
   const occs = w.occs.filter(filt);
-  const accounts = live(state.accounts).filter((a) => who === 'all' || a.owner === who);
+  const accounts = balanceAccounts(state).filter((a) => who === 'all' || a.owner === who);
   const out = occs.filter((o) => o.gbp < 0).reduce((s, o) => s - o.gbp, 0);
   const inn = occs.filter((o) => o.gbp > 0).reduce((s, o) => s + o.gbp, 0);
   const byDay: [string, Occ[]][] = [];
@@ -148,7 +148,7 @@ function SheetGrid({ state, rows, today, who, nav }: { state: State; rows: WeekR
     cells.get(k)!.push(o);
   }
   const shown = items.filter((i) => rows.some((w) => cells.has(`${i.id}|${w.start}`)));
-  const accounts = live(state.accounts).filter((a) => who === 'all' || a.owner === who);
+  const accounts = balanceAccounts(state).filter((a) => who === 'all' || a.owner === who);
   const groups: [string, Item[]][] = [];
   for (const i of shown) {
     const last = groups[groups.length - 1];

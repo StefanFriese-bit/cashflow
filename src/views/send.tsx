@@ -4,7 +4,7 @@ import { money, parseAmount, round2 } from '../engine/money';
 import { occurrences } from '../engine/plan';
 import { defaultPayDay, isCard, payItemFor, sendPlan, type SendPlan } from '../engine/send';
 import type { Occ, State } from '../engine/types';
-import { live } from '../engine/types';
+import { balAcct, balanceAccounts, live } from '../engine/types';
 import { me, saveItem, saveSettings } from '../store';
 import { Field, Icon, MoneyInput, Sheet } from '../ui';
 
@@ -71,7 +71,7 @@ export function SendSheet({ state, today, liveRate, liveDate, onClose, onEnterBa
   const acct = state.accounts[p.account]?.name || 'UK account';
   const since = p.since;
   // the next pay day's week, up to the day the money comes: paid from the NEXT transfer, which may land late
-  const onNextPayDay = p.nextPay ? occurrences(state, addDays(p.until, 1), p.nextPay.date).filter((o) => o.item.account === p.account && o.item.currency === 'GBP' && o.gbp < 0) : [];
+  const onNextPayDay = p.nextPay ? occurrences(state, addDays(p.until, 1), p.nextPay.date).filter((o) => balAcct(state, o.item.account) === p.account && o.item.currency === 'GBP' && o.gbp < 0) : [];
   const nextDayTotal = onNextPayDay.reduce((s, o) => s + o.amount, 0);
 
   return (

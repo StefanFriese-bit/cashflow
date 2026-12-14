@@ -7,7 +7,7 @@
 import { addDays, weekStart } from './dates';
 import { balDate, latestBalance, occurrences } from './plan';
 import type { Balance, ISODate, Item, Occ, State } from './types';
-import { live } from './types';
+import { balAcct, balanceAccounts, live } from './types';
 
 export interface SendPlan {
   person: string;
@@ -54,7 +54,7 @@ export function payItemFor(state: State, person: string): Item | undefined {
 
 /** The UK account the person pays from. */
 export function ukAccountFor(state: State, person: string): string | undefined {
-  return live(state.accounts).find((a) => a.owner === person)?.id;
+  return balanceAccounts(state).find((a) => a.owner === person)?.id;
 }
 
 /**
@@ -95,7 +95,7 @@ export function sendPlan(
   // the list counts from that figure on, whatever its day in the week (see balDate); one removed is gone.
   const anchor = latestBalance(state, account, payDay);
   const after = (o: Occ) => !anchor || balDate(state, o) >= anchor.date;
-  const ukGBP = (o: Occ) => o.item.account === account && o.item.currency === 'GBP';
+  const ukGBP = (o: Occ) => balAcct(state, o.item.account) === account && o.item.currency === 'GBP';
 
   const month = occurrences(state, from, until);
   // paid or not: a payment ticked off after the transfer was still paid with the transferred money

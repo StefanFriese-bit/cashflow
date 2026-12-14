@@ -3,7 +3,7 @@ import { addDays, nice, ordinal, short, todayUK, monthName, weekday, dayName } f
 import { money, round2 } from '../engine/money';
 import { amountAt, isRegular, occurrences, scheduleText, scheduleEndText, toGBP, nextOccurrence } from '../engine/plan';
 import type { Currency, Item, ItemKind, Occ, Schedule, State } from '../engine/types';
-import { live } from '../engine/types';
+import { balAcct, balanceAccounts, live } from '../engine/types';
 import { changeOne, deleteItem, markPaid, me, newId, saveItem, unmarkPaid } from '../store';
 import { Banner, Field, Icon, MoneyInput, Seg, Sheet, Switch, Who } from '../ui';
 
@@ -194,7 +194,7 @@ export function OccSheet({ state, occKey, onClose, onEditItem }: { state: State;
 
 /** A new payment. With `date` it starts as a one-off on that day (from the Weeks screen); the editor can make it monthly/weekly. */
 export function newItem(state: State, person: string, date?: string): Item {
-  const acct = live(state.accounts).find((a) => a.owner === person) || live(state.accounts)[0];
+  const acct = balanceAccounts(state).find((a) => a.owner === person) || balanceAccounts(state)[0];
   return {
     id: newId('i'),
     u: 0,
@@ -275,20 +275,38 @@ export function ItemEditor({ state, item: initial, onClose }: { state: State; it
           <Seg
             full
             value={it.person}
-            onChange={(p) => set({ person: p, account: accounts.find((a) => a.owner === p)?.id || it.account })}
+            onChange={(p) => set({ person: p, account: balanceAccounts(state).find((a) => a.owner === p)?.id || it.account })}
             options={people.map((p) => ({ v: p.id, label: <><span class={`pdot ${p.tone}`} />{p.name}</> }))}
           />
         </Field>
-        <Field label="Account">
-          <select class="input" value={it.account} onChange={(e) => set({ account: (e.target as HTMLSelectElement).value })}>
-            {accounts.map((a) => (
-              <option value={a.id}>{a.name}</option>
-            ))}
-          </select>
-        </Field>
       </div>
 
-      <Field group label="Amount" hint={it.currency === 'ZAR' ? `Rand — counted at R${state.settings.rate} to the pound (≈ ${money(toGBP(it.amount, 'ZAR', state.settings.rate))}). Tap R to switch to pounds.` : 'Tap £ to switch to rand.'}>
+      <Field
+        group
+        label="Account"
+        hint={state.accounts[it.account]?.countsIn ? `Counted in the ${state.accounts[state.accounts[it.account].countsIn!]?.name || ''} figures, like the other SA payments.` : undefined}
+      >
+        <Seg
+          full
+          value={it.account}
+          onChange={(a) => set({ account: a, currency: state.accounts[a]?.countsIn ? 'ZAR' : 'GBP' })}
+          options={accounts.map((a) => ({ v: a.id, label: a.name }))}
+        />
+      </Field>
+
+      <Field group label="Currency">
+        <Seg<Currency>
+          full
+          value={it.currency}
+          onChange={(c) => set({ currency: c })}
+          options={[
+            { v: 'GBP', label: '£ Pounds' },
+            { v: 'ZAR', label: 'R Rand' },
+          ]}
+        />
+      </Field>
+
+      <Field group label="Amount" hint={it.currency === 'ZAR' ? `Rand — counted at R${state.settings.rate} to the pound (≈ ${money(toGBP(it.amount, 'ZAR', state.settings.rate))}).` : undefined}>
         <MoneyInput value={it.amount} currency={it.currency} onValue={(v) => set({ amount: v ?? 0 })} onCurrency={(c: Currency) => set({ currency: c })} />
       </Field>
 

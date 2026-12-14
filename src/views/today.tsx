@@ -3,7 +3,7 @@ import { addDays, addMonths, diffDays, monthEnd, monthName, nice, short, ymd } f
 import { money, round2 } from '../engine/money';
 import { balanceAt, dailyBalances, dueSoon, goalStatus, latestBalance, loanStatus, lowestPoint, notTicked, occurrences, toGBP } from '../engine/plan';
 import type { State } from '../engine/types';
-import { live } from '../engine/types';
+import { balAcct, balanceAccounts, live } from '../engine/types';
 import { me, newId, saveBalance, saveSettings } from '../store';
 import { Banner, Field, Icon, MoneyInput, Sheet } from '../ui';
 import { BalanceChart } from './chart';
@@ -49,7 +49,7 @@ export function useLiveRate(): { rate: number; date: string } | null {
 export function Today({ state, today, nav }: { state: State; today: string; nav: Nav }) {
   const [balSheet, setBalSheet] = useState<false | string>(false);
   const [sendSheet, setSendSheet] = useState(false);
-  const accounts = live(state.accounts);
+  const accounts = balanceAccounts(state);
   const people = state.people;
   const meId = me();
   const name = meId ? people[meId]?.name : '';
@@ -289,7 +289,7 @@ function RateEffect({ state, today, live }: { state: State; today: string; live:
 }
 
 export function BalanceSheet({ state, today, date: startDate, onClose }: { state: State; today: string; date?: string; onClose: () => void }) {
-  const accounts = live(state.accounts);
+  const accounts = balanceAccounts(state);
   const [vals, setVals] = useState<Record<string, number | null>>({});
   const [date, setDate] = useState(startDate || today);
   const history = live(state.balances).sort((a, b) => (a.date < b.date ? 1 : -1));
