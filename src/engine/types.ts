@@ -109,6 +109,16 @@ export interface Balance extends Rec {
   amount: number;
 }
 
+/** One line in a savings account (Stef Savings): money put in, taken out, or the figure corrected to what the bank shows.
+ *  The account's total is the sum of its lines. Stefan 22/12/2026. */
+export interface SavingsMove extends Rec {
+  pot: string; // which savings account, e.g. 'stef-savings'
+  date: ISODate;
+  kind: 'in' | 'out' | 'adjust';
+  amount: number; // positive for in/out; signed for adjust (the difference to the figure typed)
+  note?: string; // what it was for / the reason
+}
+
 export interface Note extends Rec {
   title: string;
   body: string;
@@ -119,6 +129,7 @@ export interface Settings {
   trackFrom: ISODate; // payments before this date are history: never "not ticked yet"
   remindDays: number; // how many days ahead a payment counts as "due soon"
   sendCushion?: number; // pounds added on top of the pay-day transfer to the UK, as a safety margin
+  savingsCurrency?: Currency; // Stef Savings is kept in this currency (unset = pounds)
   u: number;
 }
 
@@ -133,6 +144,7 @@ export interface State {
   goals: Record<string, Goal>;
   balances: Record<string, Balance>;
   notes: Record<string, Note>;
+  savings: Record<string, SavingsMove>;
   settings: Settings;
 }
 
@@ -146,6 +158,7 @@ export const COLLECTIONS = [
   'goals',
   'balances',
   'notes',
+  'savings',
 ] as const;
 export type CollectionName = (typeof COLLECTIONS)[number];
 
@@ -174,6 +187,7 @@ export function emptyState(now = Date.now()): State {
     goals: {},
     balances: {},
     notes: {},
+    savings: {},
     settings: { rate: 22, trackFrom: '2026-11-10', remindDays: 2, u: now },
   };
 }

@@ -443,6 +443,57 @@ h2.section small {
     font-size: 28px;
   }
 }
+/* Three smaller tiles: Revolut, Monzo, Stef Savings (Stefan 22/12/2026) */
+.hero.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.hero.three .acct {
+  padding: 10px 10px 9px 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+}
+.hero.three .acct .label {
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+}
+.hero.three .acct .big {
+  font-size: 24px;
+  margin: 4px 0 3px;
+  white-space: nowrap;
+}
+.hero.three .acct .row {
+  font-size: 11px;
+  gap: 4px;
+}
+.hero.three .acct .row span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.acct.sav::before {
+  background: var(--good);
+}
+@media (max-width: 430px) {
+  .hero.three .acct .big {
+    font-size: 20px;
+  }
+  /* label over figure, so nothing wraps in a narrow tile */
+  .hero.three .acct .row {
+    font-size: 11px;
+    flex-direction: column;
+    gap: 0;
+    margin-top: 2px;
+  }
+  .hero.three .acct .row:empty,
+  .hero.three .acct .row > span:empty {
+    display: none;
+  }
+}
 
 /* ---------- lists ---------- */
 .list {

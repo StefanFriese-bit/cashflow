@@ -1,6 +1,6 @@
 import { useEffect, useReducer } from 'preact/hooks';
 import { merge, sameContent, upgrade } from './engine/merge';
-import type { Balance, CollectionName, Goal, Item, Loan, Note, Occ, Override, Repayment, Settings, State } from './engine/types';
+import type { Balance, CollectionName, Goal, Item, Loan, Note, Occ, Override, Repayment, SavingsMove, Settings, State } from './engine/types';
 import { emptyState } from './engine/types';
 import { readFile, writeFile, SyncError, type Conn } from './sync/github';
 import { todayUK } from './engine/dates';
@@ -162,6 +162,13 @@ export function deleteRepayment(id: string) {
 }
 export function saveGoal(g: Goal) {
   put('goals', g);
+}
+export function saveSavingsMove(m: SavingsMove) {
+  put('savings', m);
+}
+export function deleteSavingsMove(id: string) {
+  const m = state.savings[id];
+  if (m) put('savings', { ...m, del: true });
 }
 export function saveNote(n: Note) {
   put('notes', n);

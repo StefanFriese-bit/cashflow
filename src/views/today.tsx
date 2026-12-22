@@ -9,6 +9,7 @@ import { Banner, Field, Icon, MoneyInput, Sheet } from '../ui';
 import { BalanceChart } from './chart';
 import { OccRow } from './rows';
 import { SendCard, SendSheet } from './send';
+import { SavingsSheet, SavingsTile } from './savings';
 import type { Nav } from '../app';
 
 export function greeting(now = new Date()): string {
@@ -49,6 +50,7 @@ export function useLiveRate(): { rate: number; date: string } | null {
 export function Today({ state, today, nav }: { state: State; today: string; nav: Nav }) {
   const [balSheet, setBalSheet] = useState<false | string>(false);
   const [sendSheet, setSendSheet] = useState(false);
+  const [savSheet, setSavSheet] = useState(false);
   const accounts = balanceAccounts(state);
   const people = state.people;
   const meId = me();
@@ -105,7 +107,7 @@ export function Today({ state, today, nav }: { state: State; today: string; nav:
         )}
       </div>
 
-      <div class="hero">
+      <div class="hero three">
         {accounts.map((a) => {
           const p = people[a.owner];
           const now = balanceAt(state, a.id, today);
@@ -132,6 +134,7 @@ export function Today({ state, today, nav }: { state: State; today: string; nav:
             </button>
           );
         })}
+        <SavingsTile state={state} today={today} onOpen={() => setSavSheet(true)} />
       </div>
 
       <SendCard state={state} today={today} liveRate={live_?.rate} onOpen={() => setSendSheet(true)} />
@@ -271,6 +274,7 @@ export function Today({ state, today, nav }: { state: State; today: string; nav:
           }}
         />
       )}
+      {savSheet && <SavingsSheet state={state} today={today} onClose={() => setSavSheet(false)} />}
       {balSheet && <BalanceSheet state={state} today={today} date={balSheet} onClose={() => setBalSheet(false)} />}
     </div>
   );
