@@ -186,9 +186,11 @@ test('loans: a repayment is never counted twice (hand entry + ticking off)', asy
 test('travel: add, change and delete a trip; the cash flow does not move', async ({ page }) => {
   page.on('dialog', (d) => d.accept());
   await open(page, '2027-01-10T09:00:00Z', '#/travel', {}, withTravel());
-  const alex = page.locator('[data-rule="away"] [data-person="a"]');
-  await expect(alex).toContainText('254 days left'); // 270 − 10 (Apr 2026) − 6 (May 2027)
-  await expect(page.locator('[data-rule="away"] [data-person="b"]')).toContainText('Not confirmed');
+  const alex = page.locator('[data-table="away"] [data-person="a"]');
+  await expect(alex).toHaveText('Alex270106254'); // allowed 270, used 10, planned 6, left: 270 − 10 (Apr 2026) − 6 (May 2027)
+  // nothing confirmed is never shown as zero; someone without a visa is not in the table
+  await expect(page.locator('[data-table="away"] [data-person="c"]')).toHaveText('Pat270Trips to confirm');
+  await expect(page.locator('[data-person="b"]')).toHaveCount(0);
   const cash = () => page.evaluate(() => {
     const s = JSON.parse(localStorage.getItem('cashflow-state-v1')!);
     return JSON.stringify([s.items, s.overrides, s.balances, s.goals, s.savings, s.settings]);
@@ -211,17 +213,17 @@ test('travel: add, change and delete a trip; the cash flow does not move', async
   await expect(page.locator('.planned-trips')).toContainText('20 Feb 2027 – 6 Mar 2027');
   await noSideScroll(page);
   await page.getByRole('tab', { name: 'Days' }).click();
-  await expect(alex).toContainText('241 days left');
-  await expect(page.locator('[data-period="2027-03-01"]')).toContainText('86 days left');
+  await expect(alex).toHaveText('Alex2701019241');
+  await expect(page.locator('[data-table="year"] [data-band="2027-03-01"] [data-person="a"]')).toHaveText('Alex910586');
   await noSideScroll(page);
   // it survives a reload; deleting it puts the count back
   await page.reload();
-  await expect(alex).toContainText('241 days left');
+  await expect(alex).toHaveText('Alex2701019241');
   await page.getByRole('tab', { name: 'Trips' }).click();
   await page.locator('.planned-trips [data-trip]').filter({ hasText: '20 Feb 2027' }).click();
   await dlg.getByRole('button', { name: 'Delete this trip' }).click();
   await page.getByRole('tab', { name: 'Days' }).click();
-  await expect(alex).toContainText('254 days left');
+  await expect(alex).toHaveText('Alex270106254');
   expect(await cash()).toBe(before);
 });
 
@@ -256,5 +258,8 @@ test('travel: what-if saves nothing until asked; visas, costs and papers can be 
   await expect(page.getByText('1 of 1 found')).toBeVisible();
   await noSideScroll(page);
   await page.getByRole('tab', { name: 'Days' }).click();
-  await expect(page.locator('[data-rule="away"] [data-person="b"]')).toContainText('270 days left');
+  await page.getByRole('button', { name: 'Confirm trips for Pat' }).click();
+  await page.getByRole('switch', { name: /Every trip is in the log/ }).check();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.locator('[data-table="away"] [data-person="c"]')).toHaveText('Pat27000270');
 });

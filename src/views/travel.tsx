@@ -3,11 +3,11 @@
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import type { Nav } from '../app';
-import { diffDays, short } from '../engine/dates';
+import { addDays, diffDays, short } from '../engine/dates';
 import { money } from '../engine/money';
 import {
   awayDays, dayRules, earliestExpiry, gaps, lineCost, nextStep, noTravelClash, overlaps, placeDays, placeMatches, saveMonths, stepCost,
-  tallies, travelSteps, travellers, tripProblem, trips, whatIf, type Level, type Tally,
+  tallies, tally, travelSteps, travellers, tripProblem, trips, whatIf, yearPeriod, type Level, type Tally,
 } from '../engine/travel';
 import type { CostLine, DayRule, State, TravelNote, TravelStep, Traveller, Trip } from '../engine/types';
 import { live } from '../engine/types';
@@ -39,6 +39,7 @@ export function Travel({ state, today, nav, section }: { state: State; today: st
   const close = () => setOpen({});
   const next = nextStep(state, today);
   const missing = gaps(state);
+  const openFacts = missing.length + live(state.travelNotes).filter((n) => n.kind === 'check' && !n.done).length;
 
   return (
     <div>
@@ -63,10 +64,10 @@ export function Travel({ state, today, nav, section }: { state: State; today: st
       {at === 'visas' && <Visas state={state} today={today} setOpen={setOpen} />}
       {at === 'papers' && <Papers state={state} missing={missing} setOpen={setOpen} />}
 
-      {at === 'days' && missing.length > 0 && (
-        <Banner kind="info" icon="calendarQ" action={<button class="btn small" onClick={() => nav.go('travel', { s: 'papers' })}>See them</button>}>
-          <b>{missing.length} facts still to confirm.</b> The figures are only as complete as the trips entered.
-        </Banner>
+      {at === 'days' && openFacts > 0 && (
+        <button class="days-missing" onClick={() => nav.go('travel', { s: 'papers' })}>
+          {openFacts} {openFacts === 1 ? 'fact' : 'facts'} still to confirm ›
+        </button>
       )}
 
       {open.trip && <TripEditor key={open.trip.id} state={state} trip={open.trip} onClose={close} />}
@@ -80,12 +81,140 @@ export function Travel({ state, today, nav, section }: { state: State; today: st
 
 // ---------------- days ----------------
 
-function DayBar({ t }: { t: Tally }) {
-  const pct = (n: number) => `${Math.min(100, (n / t.limit) * 100)}%`;
+/** Only what breaks a limit or a period; the rest of the detail sits under "How it is counted". */
+function flag(t: Tally): string | null {
+  const f = t.first;
+  const d = short(t.period.from);
+  if (t.known && t.left < 0) return `${t.person.name} is ${dayCount(-t.left)} over the limit for the period to ${short(t.period.to)}.`;
+  if (f.is === 'away') return `${t.person.name} was outside the UK on ${d}, the first day of the period. The target date would have to be ${short(f.earliest)} or later.`;
+  if (f.is === 'notyet') return `${t.person.name} had not arrived by ${d}, the first day of the period. The target date would have to be ${short(f.earliest)} or later.`;
+  return null;
+}
+
+type Band = { key: string; title: string; from: string; to: string; approx?: boolean; why?: string; rows: Tally[] };
+
+function DaysTable({ title, name, bands, today, setOpen }: { title: string; name: string; bands: Band[]; today: string; setOpen: (o: Open) => void }) {
   return (
-    <div class="progress" role="img" aria-label={`${t.used} used, ${t.planned} planned, of ${t.limit}`}>
-      <i style={{ width: pct(t.used), background: tone[t.level] }} />
-      <i class="planned" style={{ width: pct(t.planned), '--c': tone[t.level] } as never} />
+    <section data-table={name}>
+      <h2 class="section">{title}</h2>
+      <div class="card tight days-card">
+        <table class="days">
+          <thead>
+            <tr>
+              <th scope="col">Days</th>
+              <th scope="col">Allowed</th>
+              <th scope="col">Used</th>
+              <th scope="col">Planned</th>
+              <th scope="col">Left</th>
+            </tr>
+          </thead>
+          {bands.map((b) => (
+            <tbody key={b.key} data-band={b.key}>
+              <tr class="band">
+                <th colSpan={5} scope="rowgroup">
+                  <b>{b.title}</b> {short(b.from)} – {b.approx ? 'about ' : ''}
+                  {short(b.to)}
+                  {b.why && <small>{b.why}</small>}
+                </th>
+              </tr>
+              {b.rows.map((t) => {
+                const last = t.period.from !== b.from;
+                return (
+                  <tr key={`${t.person.id}-${t.limit}`} data-person={last ? undefined : t.person.id}>
+                    <th scope="row">
+                      {t.person.name}
+                      {last && <small>last {t.period.label === '1 year' ? '12 months' : t.period.label}</small>}
+                    </th>
+                    <td>{t.limit}</td>
+                    {t.known || t.period.from > today ? (
+                      <>
+                        <td>{t.used}</td>
+                        <td>{t.planned}</td>
+                        <td class="left" style={{ color: tone[t.level] }}>
+                          {t.left}
+                        </td>
+                      </>
+                    ) : (
+                      <td colSpan={3} class="ask">
+                        <button onClick={() => setOpen({ person: t.person })} aria-label={`Confirm trips for ${t.person.name}`}>
+                          Trips to confirm
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
+            </tbody>
+          ))}
+        </table>
+      </div>
+    </section>
+  );
+}
+
+function Days({ state, today, setOpen }: { state: State; today: string; setOpen: (o: Open) => void }) {
+  const all = tallies(state, today);
+  const rules = dayRules(state);
+  if (!rules.length) return <div class="card empty">No day limits here yet.</div>;
+  const shown = (t: Tally) => !t.person.noVisa; // someone without a visa has no allowance of their own
+
+  // one table for the limits that end on a target date: this period, then the next
+  const away: Band[] = rules
+    .filter((r) => r.kind === 'before' && r.target && r.target >= today)
+    .map((r) => {
+      const rows = all.filter((t) => t.rule.id === r.id && shown(t));
+      const from = rows.reduce((m, t) => (t.period.from < m ? t.period.from : m), r.target!);
+      return { key: r.id, title: from <= today ? 'This period' : 'Next period', from, to: r.target!, approx: r.approx, why: r.name, rows: rows.sort((a, b) => (a.period.from < b.period.from ? -1 : a.period.from > b.period.from ? 1 : 0)) };
+    })
+    .filter((b) => b.rows.length)
+    .sort((a, b) => (a.from < b.from ? -1 : 1));
+  // and one for each yearly limit: this year, then the next
+  const yearly = rules
+    .filter((r) => r.kind === 'yearly')
+    .map((r) => {
+      const now = yearPeriod(r, today);
+      const bands: Band[] = [now, yearPeriod(r, addDays(now.to, 1))].map((p, i) => ({
+        key: p.from,
+        title: i ? 'Next year' : 'This year',
+        from: p.from,
+        to: p.to,
+        rows: travellers(state).filter((x) => r.people.includes(x.id) && !x.noVisa).map((x) => tally(r, p, r.limits[0], x, trips(state), today)),
+      }));
+      return { rule: r, bands: bands.filter((b) => b.rows.length) };
+    })
+    .filter((y) => y.bands.length);
+  const flags = [...new Set(all.filter((t) => t.period.to >= today).map(flag).filter((x): x is string => !!x))];
+
+  return (
+    <div>
+      {away.length > 0 && <DaysTable title="Days outside the UK" name="away" bands={away} today={today} setOpen={setOpen} />}
+      {yearly.map((y) => (
+        <DaysTable key={y.rule.id} title={y.rule.name} name={y.rule.id} bands={y.bands} today={today} setOpen={setOpen} />
+      ))}
+      {flags.map((f) => (
+        <div class="t-flag bad">{f}</div>
+      ))}
+      <details class="days-how">
+        <summary>How it is counted</summary>
+        {rules.map((r) => (
+          <div class="how-rule">
+            <div class="t-top">
+              <b>{r.name}</b>
+              <button class="btn small ghost" onClick={() => setOpen({ rule: r })} aria-label={`Change ${r.name}`}>
+                <Icon name="edit" /> Change
+              </button>
+            </div>
+            {r.note && <p class="muted small">{r.note}</p>}
+            {all
+              .filter((t) => t.rule.id === r.id && shown(t) && t.known && t.cautious !== null && t.cautious !== t.total && t.period.to >= today)
+              .map((t) => (
+                <p class="muted small">
+                  {t.person.name}, {t.period.label}, with both travel days counted too: {t.cautious} used and planned, {t.cautiousLeft! < 0 ? `${-t.cautiousLeft!} over` : `${t.cautiousLeft} left`}.
+                </p>
+              ))}
+          </div>
+        ))}
+      </details>
     </div>
   );
 }
@@ -100,106 +229,6 @@ function FirstDayLine({ t }: { t: Tally }) {
   if (f.is === 'unknown') return <div class="t-flag warn">Must have been in the UK on {d}: arrival date still to confirm.</div>;
   if (f.is === 'future') return <div class="t-flag">Must be in the UK on {d}, the first day of this period.</div>;
   return null;
-}
-
-function PersonDays({ t, onAdd }: { t: Tally; onAdd: () => void }) {
-  if (!t.known)
-    return (
-      <div class="t-person" data-person={t.person.id}>
-        <div class="t-top">
-          <b>{t.person.name}</b>
-          <span class="tag warn">Not confirmed</span>
-        </div>
-        <div class="muted small">No trips confirmed yet, so no figure is shown.</div>
-        <button class="btn small" style={{ marginTop: '8px' }} onClick={onAdd}>
-          Confirm trips
-        </button>
-        <FirstDayLine t={t} />
-      </div>
-    );
-  return (
-    <div class="t-person" data-person={t.person.id}>
-      <div class="t-top">
-        <b>{t.person.name}</b>
-        {!t.person.tripsConfirmed && !(t.first.is === 'future' && t.total === 0) && <span class="tag warn">Other trips to confirm</span>}
-      </div>
-      <div class="t-left" style={{ color: tone[t.level] }}>
-        <span class="num">{Math.abs(t.left)}</span> {t.left < 0 ? 'days over the limit' : `day${t.left === 1 ? '' : 's'} left`}
-        <small>of {t.limit}</small>
-      </div>
-      <DayBar t={t} />
-      <div class="t-facts">
-        <span>
-          <i class="sw" style={{ background: tone[t.level] }} /> Used so far <b>{t.used}</b>
-        </span>
-        <span>
-          <i class="sw planned" style={{ '--c': tone[t.level] } as never} /> Planned <b>{t.planned}</b>
-        </span>
-        <span>
-          Used and planned <b>{t.total}</b>
-        </span>
-        {t.perMonth !== null && t.left > 0 && (
-          <span>
-            {t.monthsLeft >= 1 ? 'Still open, a month' : 'Still open'} <b>{t.monthsLeft >= 1 ? t.perMonth.toFixed(1) : t.left}</b>
-          </span>
-        )}
-      </div>
-      {t.cautious !== null && (
-        <div class="muted small">
-          Cautious count, with both travel days: {t.cautious} used and planned, {t.cautiousLeft! < 0 ? `${-t.cautiousLeft!} over` : `${t.cautiousLeft} left`}.
-        </div>
-      )}
-      <FirstDayLine t={t} />
-    </div>
-  );
-}
-
-function Days({ state, today, setOpen }: { state: State; today: string; setOpen: (o: Open) => void }) {
-  const all = tallies(state, today);
-  const rules = dayRules(state);
-  if (!rules.length) return <div class="card empty">No day limits here yet.</div>;
-  return (
-    <div>
-      {rules.map((r) => {
-        const mine = all.filter((t) => t.rule.id === r.id);
-        // the period running now first, then the later ones, then the past
-        const keys = [...new Set(mine.map((t) => `${t.period.from}|${t.limit}`))].map((k) => mine.filter((t) => `${t.period.from}|${t.limit}` === k));
-        const past = keys.filter((k) => k[0].period.to < today);
-        const cur = keys.filter((k) => k[0].period.to >= today);
-        return (
-          <section data-rule={r.id}>
-            <h2 class="section">
-              {r.name}
-              <button class="btn small ghost" style={{ marginLeft: 'auto' }} onClick={() => setOpen({ rule: r })} aria-label={`Change ${r.name}`}>
-                <Icon name="edit" /> Change
-              </button>
-            </h2>
-            {[...cur, ...past.reverse()].map((group) => {
-              const p = group[0].period;
-              return (
-                <div class="card" data-period={p.from}>
-                  <div class="t-period">
-                    <b>{r.kind === 'before' ? `${p.label} to ${r.approx ? 'about ' : ''}${short(p.to)}` : `Year ${p.label}`}</b>
-                    <span class="muted small">
-                      {short(p.from)} – {short(p.to)}
-                      {p.to < today ? ' · over' : p.from > today ? ' · not started' : ''}
-                    </span>
-                  </div>
-                  <div class={group.length > 1 ? 't-people' : ''}>
-                    {group.map((t) => (
-                      <PersonDays t={t} onAdd={() => setOpen({ person: t.person })} />
-                    ))}
-                  </div>
-                </div>
-              );
-            })}
-            {r.note && <p class="muted small" style={{ margin: '-4px 4px 0' }}>{r.note}</p>}
-          </section>
-        );
-      })}
-      <div style={{ height: '18px' }} />
-    </div>
-  );
 }
 
 // ---------------- trips ----------------

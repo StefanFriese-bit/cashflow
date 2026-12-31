@@ -2052,36 +2052,11 @@ table.mtable tr.item .regbtn {
 .travel-seg .seg button {
   padding: 8px 4px;
 }
-.t-period {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 2px 12px;
-  margin-bottom: 4px;
-}
-.t-person {
-  padding: 12px 0 4px;
-  border-top: 1px solid var(--line);
-}
 .t-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-}
-.t-left {
-  font-weight: 650;
-  margin: 2px 0 6px;
-}
-.t-left .num {
-  font-size: 32px;
-  font-weight: 560;
-}
-.t-left small {
-  color: var(--ink-3);
-  font-weight: 500;
-  margin-left: 4px;
 }
 .progress i.planned,
 .sw.planned {
@@ -2093,16 +2068,93 @@ table.mtable tr.item .regbtn {
   height: 10px;
   border-radius: 3px;
 }
-.t-facts {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 4px 16px;
-  margin: 9px 0 6px;
-  font-size: 14px;
+/* the first page as a plain table (Stefan 31/12/2026) */
+.card.days-card {
+  padding: 0;
+  overflow: hidden;
+}
+table.days {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+table.days th,
+table.days td {
+  padding: 9px 8px;
+  text-align: right;
+  font-weight: 500;
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+}
+table.days th:first-child {
+  text-align: left;
+  padding-left: 14px;
+  border-left: 0;
+}
+table.days thead th {
+  border-top: 0;
+  font-size: 12.5px;
   color: var(--ink-2);
 }
-.t-facts b {
+table.days tbody th {
+  font-weight: 600;
+}
+table.days small {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+table.days tr.band th {
+  background: var(--card-2);
+  font-weight: 500;
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+table.days tr.band b {
   color: var(--ink);
+  margin-right: 4px;
+}
+table.days tbody + tbody tr.band th {
+  border-top: 3px solid var(--ink);
+}
+table.days td.left {
+  font-weight: 700;
+}
+table.days td.ask {
+  text-align: center;
+}
+table.days td.ask button {
+  border: 0;
+  background: none;
+  padding: 2px 6px;
+  font: inherit;
+  font-size: 13.5px;
+  color: var(--warn);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.days-how {
+  margin: 16px 4px;
+  font-size: 14px;
+}
+.days-how summary {
+  cursor: pointer;
+  color: var(--ink-2);
+}
+.how-rule {
+  margin-top: 10px;
+}
+.days-missing {
+  border: 0;
+  background: none;
+  padding: 4px;
+  margin-bottom: 18px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--warn);
+  cursor: pointer;
 }
 .t-flag {
   font-size: 13.5px;
@@ -2135,6 +2187,7 @@ table.mtable tr.item .regbtn {
 }
 .t-blank small {
   display: block;
+  white-space: normal;
   color: var(--ink-3);
   font-weight: 500;
 }

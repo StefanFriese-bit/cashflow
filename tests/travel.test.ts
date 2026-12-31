@@ -129,7 +129,7 @@ test('costs, saving months and the list of gaps', () => {
   const s = withTravel();
   expect(stepCost(s.travelSteps.renew)).toBe(600); // 100 + 200 × 2.5
   expect(saveMonths(s.travelSteps.renew)).toBe(14);
-  expect(gaps(s).map((g) => g.id)).toEqual(['trips-a', 'arr-b', 'trips-b', 'trip-t1']);
+  expect(gaps(s).map((g) => g.id)).toEqual(['trips-a', 'arr-b', 'trips-b', 'trips-c', 'trip-t1']);
 });
 
 test('travel records merge and sync like the rest; an older file without them still opens', () => {
