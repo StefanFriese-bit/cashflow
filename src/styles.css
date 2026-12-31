@@ -2135,6 +2135,68 @@ table.days td.ask button {
   text-decoration: underline;
   cursor: pointer;
 }
+table.days button.who {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  margin: -9px 0;
+  padding: 9px 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+table.days button.who svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-left: -5px;
+  color: var(--ink-3);
+  transition: transform 0.15s;
+}
+table.days button.who[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+table.days tr.open td {
+  border-left: 0;
+  padding: 0 14px 12px;
+  text-align: left;
+  background: var(--card-2);
+}
+.row-trip {
+  display: flex;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.row-trip .grow {
+  flex: 1;
+  min-width: 0;
+}
+.row-trip .line {
+  display: block;
+  margin-top: 2px;
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+.row-trip .n {
+  flex: none;
+  font-weight: 700;
+  text-align: right;
+}
+.row-trips > .btn {
+  margin-top: 10px;
+}
 .days-how {
   margin: 16px 4px;
   font-size: 14px;

@@ -191,6 +191,28 @@ test('travel: add, change and delete a trip; the cash flow does not move', async
   // nothing confirmed is never shown as zero; someone without a visa is not in the table
   await expect(page.locator('[data-table="away"] [data-person="c"]')).toHaveText('Pat270Trips to confirm');
   await expect(page.locator('[data-person="b"]')).toHaveCount(0);
+  // a name opens its trips underneath; the days shown add up to used + planned
+  await alex.getByRole('button', { name: 'Alex' }).click();
+  await expect(page.locator('[data-row-trip]')).toHaveCount(2);
+  await expect(page.locator('[data-row-trip="t1"]')).toContainText('Away 1 Apr – 12 Apr 2026');
+  await expect(page.locator('[data-row-trip="t1"] .n')).toHaveText('10days');
+  await expect(page.locator('[data-row-trip="t2"] .n')).toHaveText('6days');
+  await noSideScroll(page);
+  await alex.getByRole('button', { name: 'Alex' }).click();
+  await expect(page.locator('[data-row-trip]')).toHaveCount(0);
+  // a trip added under a name belongs to that person and stays on this page
+  const pat = page.locator('[data-table="away"] [data-person="c"]');
+  await pat.getByRole('button', { name: 'Pat', exact: true }).click();
+  await expect(page.getByText('No trips entered yet.')).toBeVisible();
+  await page.getByRole('button', { name: 'Add a trip' }).click();
+  await page.getByLabel('Destination (country)').fill('Farland');
+  await page.getByLabel('Left the UK').fill('2027-06-01');
+  await page.getByLabel('Back in the UK').fill('2027-06-05');
+  await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(pat).toHaveText('Pat27003267');
+  await expect(page.locator('[data-row-trip]')).toHaveCount(1);
+  await expect(page.locator('[data-row-trip]')).toContainText('Farland');
+  await expect(alex).toHaveText('Alex270106254');
   const cash = () => page.evaluate(() => {
     const s = JSON.parse(localStorage.getItem('cashflow-state-v1')!);
     return JSON.stringify([s.items, s.overrides, s.balances, s.goals, s.savings, s.settings]);

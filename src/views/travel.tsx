@@ -1,12 +1,13 @@
 // Travel & Visas — days away against each limit, the trip log, a what-if check, visa facts, costs and papers.
 // Kept apart from the cash flow: nothing here changes a balance, a payment or a goal.
 import type { ComponentChildren } from 'preact';
+import { Fragment } from 'preact';
 import { useState } from 'preact/hooks';
 import type { Nav } from '../app';
 import { addDays, diffDays, short } from '../engine/dates';
 import { money } from '../engine/money';
 import {
-  awayDays, dayRules, earliestExpiry, gaps, lineCost, nextStep, noTravelClash, overlaps, placeDays, placeMatches, saveMonths, stepCost,
+  awayDays, countedDays, dayRules, earliestExpiry, gaps, lineCost, nextStep, noTravelClash, overlaps, placeDays, placeMatches, saveMonths, stepCost,
   tallies, tally, travelSteps, travellers, tripProblem, trips, whatIf, yearPeriod, type Level, type Tally,
 } from '../engine/travel';
 import type { CostLine, DayRule, State, TravelNote, TravelStep, Traveller, Trip } from '../engine/types';
@@ -93,7 +94,50 @@ function flag(t: Tally): string | null {
 
 type Band = { key: string; title: string; from: string; to: string; approx?: boolean; why?: string; rows: Tally[] };
 
-function DaysTable({ title, name, bands, today, setOpen }: { title: string; name: string; bands: Band[]; today: string; setOpen: (o: Open) => void }) {
+const span = (a: string, b: string) => `${short(a, a.slice(0, 4) !== b.slice(0, 4))} – ${short(b)}`;
+
+/** The trips behind one row: where, when, and how many days of each count in that period. */
+function RowTrips({ state, t, setOpen }: { state: State; t: Tally; setOpen: (o: Open) => void }) {
+  const mine = trips(state).filter((x) => x.who[t.person.id] && placeMatches(t.rule, x) && x.left <= t.period.to && x.back >= t.period.from);
+  return (
+    <div class="row-trips">
+      {mine.map((x) => {
+        const there = placeDays(x);
+        const n = countedDays(t.rule, x).filter((d) => d >= t.period.from && d <= t.period.to).length;
+        return (
+          <button class="row-trip" key={x.id} data-row-trip={x.id} onClick={() => setOpen({ trip: x })}>
+            <span class="grow">
+              <b>{x.place}</b> {x.status === 'planned' && <span class="tag">Planned</span>}
+              {x.status === 'confirm' && <span class="tag warn">Dates to confirm</span>}
+              <span class="line">
+                Away {span(x.left, x.back)}
+              </span>
+              {there.sure ? (
+                <span class="line">
+                  There {span(x.arrived!, x.leftPlace!)}, {dayCount(there.days.length)}
+                </span>
+              ) : (
+                x.placeDays !== undefined && <span class="line">There {dayCount(x.placeDays)}, exact dates not entered</span>
+              )}
+              {x.workdays !== undefined && <span class="line">{dayCount(x.workdays)} worked</span>}
+            </span>
+            <span class="n">
+              {n}
+              <small>{n === 1 ? 'day' : 'days'}</small>
+            </span>
+          </button>
+        );
+      })}
+      {!mine.length && <p class="muted small">{t.known ? 'No trips in this period.' : 'No trips entered yet.'}</p>}
+      <button class="btn small" onClick={() => setOpen({ trip: { ...blankTrip(state), who: { [t.person.id]: true } } })}>
+        <Icon name="plus" /> Add a trip
+      </button>
+    </div>
+  );
+}
+
+function DaysTable({ state, title, name, bands, today, setOpen }: { state: State; title: string; name: string; bands: Band[]; today: string; setOpen: (o: Open) => void }) {
+  const [shown, setShown] = useState('');
   return (
     <section data-table={name}>
       <h2 class="section">{title}</h2>
@@ -119,11 +163,19 @@ function DaysTable({ title, name, bands, today, setOpen }: { title: string; name
               </tr>
               {b.rows.map((t) => {
                 const last = t.period.from !== b.from;
+                const key = `${b.key}|${t.person.id}|${t.limit}`;
+                const on = shown === key;
                 return (
-                  <tr key={`${t.person.id}-${t.limit}`} data-person={last ? undefined : t.person.id}>
+                  <Fragment key={key}>
+                  <tr data-person={last ? undefined : t.person.id}>
                     <th scope="row">
-                      {t.person.name}
-                      {last && <small>last {t.period.label === '1 year' ? '12 months' : t.period.label}</small>}
+                      <button class="who" aria-expanded={on} onClick={() => setShown(on ? '' : key)}>
+                        <Icon name="chevron" />
+                        <span>
+                          {t.person.name}
+                          {last && <small>last {t.period.label === '1 year' ? '12 months' : t.period.label}</small>}
+                        </span>
+                      </button>
                     </th>
                     <td>{t.limit}</td>
                     {t.known || t.period.from > today ? (
@@ -142,6 +194,14 @@ function DaysTable({ title, name, bands, today, setOpen }: { title: string; name
                       </td>
                     )}
                   </tr>
+                  {on && (
+                    <tr class="open">
+                      <td colSpan={5}>
+                        <RowTrips state={state} t={t} setOpen={setOpen} />
+                      </td>
+                    </tr>
+                  )}
+                  </Fragment>
                 );
               })}
             </tbody>
@@ -187,9 +247,9 @@ function Days({ state, today, setOpen }: { state: State; today: string; setOpen:
 
   return (
     <div>
-      {away.length > 0 && <DaysTable title="Days outside the UK" name="away" bands={away} today={today} setOpen={setOpen} />}
+      {away.length > 0 && <DaysTable state={state} title="Days outside the UK" name="away" bands={away} today={today} setOpen={setOpen} />}
       {yearly.map((y) => (
-        <DaysTable key={y.rule.id} title={y.rule.name} name={y.rule.id} bands={y.bands} today={today} setOpen={setOpen} />
+        <DaysTable key={y.rule.id} state={state} title={y.rule.name} name={y.rule.id} bands={y.bands} today={today} setOpen={setOpen} />
       ))}
       {flags.map((f) => (
         <div class="t-flag bad">{f}</div>
