@@ -1,9 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
-import { fixture } from '../tests/fixture';
+import { fixture, withTravel } from '../tests/fixture';
 
-async function open(page: Page, when: string, hash = '#/today', extra: Record<string, string> = {}) {
+async function open(page: Page, when: string, hash = '#/today', extra: Record<string, string> = {}, plan = fixture()) {
   await page.clock.setFixedTime(new Date(when));
-  const data = JSON.stringify(fixture());
+  const data = JSON.stringify(plan);
   await page.addInitScript(
     ([d, x]) => {
       if (!sessionStorage.getItem('seeded')) {
@@ -181,4 +181,80 @@ test('loans: a repayment is never counted twice (hand entry + ticking off)', asy
   await expect(card).toContainText('Card in rand');
   await expect(card.getByRole('button', { name: /Remove repayment/ })).toHaveCount(1); // only the Jan hand line can be removed
   await noSideScroll(page);
+});
+
+test('travel: add, change and delete a trip; the cash flow does not move', async ({ page }) => {
+  page.on('dialog', (d) => d.accept());
+  await open(page, '2027-01-10T09:00:00Z', '#/travel', {}, withTravel());
+  const alex = page.locator('[data-rule="away"] [data-person="a"]');
+  await expect(alex).toContainText('254 days left'); // 270 − 10 (Apr 2026) − 6 (May 2027)
+  await expect(page.locator('[data-rule="away"] [data-person="b"]')).toContainText('Not confirmed');
+  const cash = () => page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('cashflow-state-v1')!);
+    return JSON.stringify([s.items, s.overrides, s.balances, s.goals, s.savings, s.settings]);
+  });
+  const before = await cash();
+  await page.getByRole('tab', { name: 'Trips' }).click();
+  await page.getByRole('button', { name: 'Add a trip' }).click();
+  const dlg = page.getByRole('dialog');
+  const save = dlg.getByRole('button', { name: 'Save', exact: true });
+  await expect(save).toBeDisabled();
+  await dlg.getByLabel('Destination (country)').fill('Norland');
+  await dlg.getByLabel('Left the UK').fill('2027-02-20');
+  await dlg.getByLabel('Back in the UK').fill('2027-02-10');
+  await expect(dlg).toContainText('The return is before the day of leaving.');
+  await expect(save).toBeDisabled();
+  await dlg.getByLabel('Back in the UK').fill('2027-03-06');
+  await dlg.getByLabel('Arrived there').fill('2027-02-21');
+  await dlg.getByLabel('Left there').fill('2027-03-05');
+  await save.click();
+  await expect(page.locator('.planned-trips')).toContainText('20 Feb 2027 – 6 Mar 2027');
+  await noSideScroll(page);
+  await page.getByRole('tab', { name: 'Days' }).click();
+  await expect(alex).toContainText('241 days left');
+  await expect(page.locator('[data-period="2027-03-01"]')).toContainText('86 days left');
+  await noSideScroll(page);
+  // it survives a reload; deleting it puts the count back
+  await page.reload();
+  await expect(alex).toContainText('241 days left');
+  await page.getByRole('tab', { name: 'Trips' }).click();
+  await page.locator('.planned-trips [data-trip]').filter({ hasText: '20 Feb 2027' }).click();
+  await dlg.getByRole('button', { name: 'Delete this trip' }).click();
+  await page.getByRole('tab', { name: 'Days' }).click();
+  await expect(alex).toContainText('254 days left');
+  expect(await cash()).toBe(before);
+});
+
+test('travel: what-if saves nothing until asked; visas, costs and papers can be filled in', async ({ page }) => {
+  await open(page, '2027-01-10T09:00:00Z', '#/travel?s=whatif', {}, withTravel());
+  const count = () => page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('cashflow-state-v1')!).trips).length);
+  await page.getByLabel('Destination (country)').fill('Norland');
+  await page.getByLabel('Left the UK').fill('2028-01-20');
+  await page.getByLabel('Back in the UK').fill('2028-02-05');
+  await expect(page.getByText('May fall while “Renew the visa” is pending')).toBeVisible();
+  await expect(page.locator('[data-whatif="away|2025-06-11|a"]')).toContainText('was 254');
+  await page.getByLabel('Back in the UK').fill('2028-12-20');
+  await expect(page.getByText('This trip breaks a limit.')).toBeVisible();
+  expect(await count()).toBe(2);
+  await noSideScroll(page);
+
+  await page.getByRole('tab', { name: 'Visas' }).click();
+  await expect(page.locator('[data-step="renew"]')).toContainText('£600.00');
+  await page.getByRole('button', { name: 'Change Renew the visa' }).click();
+  await page.getByRole('textbox', { name: 'Fee, Alex' }).fill('150');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.locator('[data-step="renew"]')).toContainText('£650.00');
+  await noSideScroll(page);
+
+  await page.getByRole('tab', { name: 'Papers' }).click();
+  await page.locator('[data-gap="arr-b"]').click();
+  await page.getByLabel('Date of arrival').fill('2020-01-05');
+  await page.getByRole('switch', { name: /Every trip is in the log/ }).check();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.locator('[data-gap="arr-b"]')).toHaveCount(0);
+  await page.getByRole('checkbox', { name: 'Birth certificate' }).click();
+  await expect(page.getByText('1 of 1 found')).toBeVisible();
+  await noSideScroll(page);
+  await page.getByRole('tab', { name: 'Days' }).click();
+  await expect(page.locator('[data-rule="away"] [data-person="b"]')).toContainText('270 days left');
 });

@@ -2047,3 +2047,136 @@ table.mtable tr.item .regbtn {
   font-size: 12px;
   min-height: 0;
 }
+
+/* ---------- Travel & Visas ---------- */
+.travel-seg .seg button {
+  padding: 8px 4px;
+}
+.t-period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+  margin-bottom: 4px;
+}
+.t-person {
+  padding: 12px 0 4px;
+  border-top: 1px solid var(--line);
+}
+.t-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.t-left {
+  font-weight: 650;
+  margin: 2px 0 6px;
+}
+.t-left .num {
+  font-size: 32px;
+  font-weight: 560;
+}
+.t-left small {
+  color: var(--ink-3);
+  font-weight: 500;
+  margin-left: 4px;
+}
+.progress i.planned,
+.sw.planned {
+  background: repeating-linear-gradient(135deg, var(--c) 0 3px, color-mix(in srgb, var(--c) 25%, transparent) 3px 7px);
+}
+.sw {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+.t-facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 16px;
+  margin: 9px 0 6px;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.t-facts b {
+  color: var(--ink);
+}
+.t-flag {
+  font-size: 13.5px;
+  margin-top: 6px;
+  color: var(--ink-2);
+}
+.t-flag.warn {
+  color: var(--warn);
+}
+.t-flag.bad {
+  color: var(--bad);
+  font-weight: 600;
+}
+.planned-trips {
+  border-style: dashed;
+  border-color: var(--line-2);
+}
+.t-who {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 0;
+}
+.t-who .seg button {
+  padding: 6px 10px;
+}
+.kv b .t-blank {
+  color: var(--warn);
+}
+.t-blank small {
+  display: block;
+  color: var(--ink-3);
+  font-weight: 500;
+}
+.t-next {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: 14.5px;
+}
+.t-total {
+  border-top: 1px solid var(--line);
+}
+.t-points {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.t-points li {
+  margin-bottom: 4px;
+}
+.t-done {
+  opacity: 0.65;
+}
+.t-plain {
+  border: 0;
+  background: none;
+  padding: 0;
+  text-align: left;
+}
+@media (min-width: 900px) {
+  .travel-seg {
+    max-width: 560px;
+  }
+  .t-people {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px 28px;
+    align-items: start;
+  }
+  .t-people > .card {
+    margin-bottom: 0;
+    height: 100%;
+  }
+}

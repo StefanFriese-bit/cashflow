@@ -29,3 +29,18 @@ export function fixture(u = 1): State {
   s.notes.n1 = { id: 'n1', title: 'Notes', body: 'Hello', u };
   return s;
 }
+
+/** The same household with made-up travel records. */
+export function withTravel(u = 1): State {
+  const s = fixture(u);
+  s.travellers.a = { id: 'a', name: 'Alex', order: 1, visaType: 'Work visa', visaStart: '2025-06-01', visaExpiry: '2028-03-01', arrival: '2025-06-01', next: 'Renew', u };
+  s.travellers.b = { id: 'b', name: 'Sam', order: 2, noVisa: true, position: 'Citizen', u };
+  s.dayRules.away = { id: 'away', name: 'Days away', order: 1, kind: 'before', limits: [{ months: 36, limit: 270 }], target: '2028-06-10', count: 'whole', people: ['a', 'b'], firstDay: true, note: 'All countries.', u };
+  s.dayRules.year = { id: 'year', name: 'Norland days', order: 2, kind: 'yearly', limits: [{ months: 12, limit: 91 }], yearStart: { month: 3, day: 1 }, count: 'part', places: ['Norland'], people: ['a'], u };
+  s.trips.t1 = { id: 't1', place: 'Norland', left: '2026-04-01', arrived: '2026-04-02', leftPlace: '2026-04-11', back: '2026-04-12', who: { a: true }, status: 'confirm', note: 'From memory', u };
+  s.trips.t2 = { id: 't2', place: 'Elsewhere', left: '2027-05-01', back: '2027-05-08', who: { a: true }, status: 'planned', u };
+  s.travelSteps.renew = { id: 'renew', title: 'Renew the visa', order: 1, when: '2028-02-01', whenText: 'February 2028 (to confirm)', lines: [{ label: 'Alex', fee: 100, yearly: 200, years: 2.5 }], budget: 700, saveFrom: '2027-01-01', noTravelFrom: '2028-02-01', noTravelTo: '2028-03-31', points: 'Before the visa runs out.', u };
+  s.travelNotes.d1 = { id: 'd1', kind: 'doc', text: 'Birth certificate', order: 1, u };
+  s.travelNotes.s1 = { id: 's1', kind: 'source', text: 'Fees', url: 'https://example.com/', date: '2026-12-31', order: 1, u };
+  return s;
+}

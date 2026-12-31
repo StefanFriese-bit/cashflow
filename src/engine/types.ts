@@ -124,6 +124,89 @@ export interface Note extends Rec {
   body: string;
 }
 
+// ---------------- Travel & Visas ----------------
+// The app only knows how to count days. Who travels, which limits apply, the visa facts, costs and papers are all
+// records in the private plan — none of it belongs in this public code.
+
+export interface Traveller extends Rec {
+  name: string;
+  order: number;
+  position?: string; // where this person stands, in a line
+  tripsConfirmed?: boolean; // every trip of this person is in the log; false = never show "0 days used" as a fact
+  arrival?: ISODate; // moved here on
+  arrivalHint?: string; // shown while the date is blank
+  noVisa?: boolean; // a citizen: no visa dates to fill in
+  visaType?: string;
+  visaStart?: ISODate;
+  visaExpiry?: ISODate;
+  visaHint?: string; // shown while a visa date is blank
+  next?: string; // next action
+}
+
+export interface Trip extends Rec {
+  place: string; // destination country
+  left: ISODate; // left home
+  arrived?: ISODate; // arrived at the destination
+  leftPlace?: ISODate; // left the destination
+  back: ISODate; // back home
+  placeDays?: number; // days at the destination, when the two dates in the middle are not known
+  who: Record<string, boolean>; // true = went, false = did not go, missing = not confirmed
+  workdays?: number;
+  status: 'planned' | 'done' | 'confirm'; // confirm = it happened, dates still to be checked
+  note?: string;
+}
+
+export interface DayLimit {
+  months: number; // over how many months
+  limit: number; // most days allowed
+}
+
+export interface DayRule extends Rec {
+  name: string;
+  order: number;
+  kind: 'before' | 'yearly'; // before = the months ending on a target date; yearly = every year from a fixed day
+  limits: DayLimit[];
+  target?: ISODate; // before: the date applied on
+  approx?: boolean; // the target is a guess
+  yearStart?: { month: number; day: number }; // yearly
+  count: 'whole' | 'part'; // whole = whole days away from home; part = any part of a day at the place
+  places?: string[]; // only days at these places (unset = anywhere away from home)
+  people: string[];
+  firstDay?: boolean; // must have been home on the first day of the period
+  note?: string;
+}
+
+export interface CostLine {
+  label: string;
+  fee: number;
+  yearly?: number; // plus this much a year…
+  years?: number; // …for this many years
+}
+
+export interface TravelStep extends Rec {
+  title: string;
+  order: number;
+  when?: ISODate;
+  whenText?: string; // "February 2028 (to confirm)"
+  lines?: CostLine[];
+  budget?: number; // what to put aside, allowing for fee rises
+  saveFrom?: ISODate;
+  noTravelFrom?: ISODate; // no trips abroad in this time
+  noTravelTo?: ISODate;
+  points?: string; // one a line
+  done?: boolean;
+}
+
+export interface TravelNote extends Rec {
+  kind: 'doc' | 'check' | 'source';
+  text: string;
+  order: number;
+  where?: string; // doc: where it is kept
+  url?: string;
+  done?: boolean;
+  date?: ISODate; // source: last checked on
+}
+
 export interface Settings {
   rate: number; // rand per pound used for planning
   trackFrom: ISODate; // payments before this date are history: never "not ticked yet"
@@ -145,6 +228,11 @@ export interface State {
   balances: Record<string, Balance>;
   notes: Record<string, Note>;
   savings: Record<string, SavingsMove>;
+  travellers: Record<string, Traveller>;
+  trips: Record<string, Trip>;
+  dayRules: Record<string, DayRule>;
+  travelSteps: Record<string, TravelStep>;
+  travelNotes: Record<string, TravelNote>;
   settings: Settings;
 }
 
@@ -159,6 +247,11 @@ export const COLLECTIONS = [
   'balances',
   'notes',
   'savings',
+  'travellers',
+  'trips',
+  'dayRules',
+  'travelSteps',
+  'travelNotes',
 ] as const;
 export type CollectionName = (typeof COLLECTIONS)[number];
 
@@ -188,6 +281,11 @@ export function emptyState(now = Date.now()): State {
     balances: {},
     notes: {},
     savings: {},
+    travellers: {},
+    trips: {},
+    dayRules: {},
+    travelSteps: {},
+    travelNotes: {},
     settings: { rate: 22, trackFrom: '2026-11-10', remindDays: 2, u: now },
   };
 }

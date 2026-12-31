@@ -173,6 +173,14 @@ export function deleteSavingsMove(id: string) {
 export function saveNote(n: Note) {
   put('notes', n);
 }
+/** Travel & Visas records: save, or mark as deleted. */
+export function saveTravel<C extends 'travellers' | 'trips' | 'dayRules' | 'travelSteps' | 'travelNotes'>(c: C, rec: State[C][string]) {
+  put(c, rec);
+}
+export function deleteTravel(c: 'trips' | 'travelSteps' | 'travelNotes', id: string) {
+  const r = state[c][id];
+  if (r) put(c, { ...r, del: true } as never);
+}
 export function saveSettings(patch: Partial<Settings>) {
   state = { ...state, settings: { ...state.settings, ...patch, u: now() } };
   save();

@@ -12,9 +12,10 @@ import { Loans } from './views/loans';
 import { Payments, type PayFilter } from './views/payments';
 import { Settings } from './views/settings';
 import { Today } from './views/today';
+import { Travel } from './views/travel';
 import { Weeks } from './views/weeks';
 
-export type Route = 'today' | 'weeks' | 'payments' | 'us' | 'loans' | 'settings';
+export type Route = 'today' | 'weeks' | 'payments' | 'us' | 'loans' | 'travel' | 'settings';
 export interface Nav {
   go: (r: Route, params?: Record<string, string>) => void;
   openOcc: (key: string) => void;
@@ -25,7 +26,7 @@ export interface Nav {
 function parseHash(): { route: Route; params: Record<string, string> } {
   const h = location.hash.replace(/^#\/?/, '');
   const [path, qs] = h.split('?');
-  const route = (['today', 'weeks', 'payments', 'us', 'loans', 'settings'].includes(path) ? path : 'today') as Route;
+  const route = (['today', 'weeks', 'payments', 'us', 'loans', 'travel', 'settings'].includes(path) ? path : 'today') as Route;
   return { route, params: Object.fromEntries(new URLSearchParams(qs || '')) };
 }
 
@@ -143,6 +144,7 @@ export function App() {
     { r: 'payments', label: 'Payments', icon: 'list', dot: live(state.items).filter((i) => !i.dayConfirmed && i.schedule.kind !== 'none').length || undefined },
     { r: 'us', label: people.length === 2 ? `${people[0].name} & ${people[1].name}` : 'Us', icon: 'us' },
     { r: 'loans', label: 'Loans', icon: 'loans' },
+    { r: 'travel', label: 'Travel & Visas', icon: 'travel' },
   ];
   const wideRoute = route === 'weeks' && wide;
 
@@ -156,7 +158,7 @@ export function App() {
         {tabs.map((t) => (
           <a href={`#/${t.r}`} class={route === t.r ? 'on' : ''} aria-current={route === t.r ? 'page' : undefined}>
             <Icon name={t.icon} />
-            <span>{wide ? t.label : t.r === 'us' ? 'Us' : t.label}</span>
+            <span>{wide ? t.label : t.r === 'us' ? 'Us' : t.r === 'travel' ? 'Travel' : t.label}</span>
             {!!t.dot && <span class="dot" aria-label={`${t.dot} to look at`}>{t.dot}</span>}
           </a>
         ))}
@@ -176,6 +178,7 @@ export function App() {
         {route === 'payments' && <Payments key={params.filter || 'all'} state={state} nav={nav} initialFilter={params.filter as PayFilter} />}
         {route === 'us' && <Compare state={state} today={today} nav={nav} />}
         {route === 'loans' && <Loans state={state} today={today} nav={nav} />}
+        {route === 'travel' && <Travel state={state} today={today} nav={nav} section={params.s} />}
         {route === 'settings' && <Settings state={state} />}
       </main>
 
