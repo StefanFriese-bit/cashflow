@@ -17,9 +17,9 @@ export default defineConfig({
       includeAssets: ['favicon.ico', 'apple-touch-icon-180x180.png'],
       injectManifest: { globPatterns: ['**/*.{js,css,html,png,svg,ico,webmanifest,woff2}'], globIgnores: ['remind.mjs'] },
       manifest: {
-        name: 'Cash flow',
-        short_name: 'Cash flow',
-        description: 'Our household cash flow: what goes in and out, week by week, and what is due next.',
+        name: 'LifeLine',
+        short_name: 'LifeLine',
+        description: 'Our household: money in and out, travel days and visas, and the groceries.',
         theme_color: '#f4efe4',
         background_color: '#f4efe4',
         display: 'standalone',

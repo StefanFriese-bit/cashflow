@@ -207,6 +207,17 @@ export interface TravelNote extends Rec {
   date?: ISODate; // source: last checked on
 }
 
+export type GroceryPlace = 'fridge' | 'pantry' | 'ac'; // ac = Apocalypse Cupboard, the long-life reserve
+
+/** One line of stock. In the reserve, the same thing with two best-before dates is two lines. */
+export interface GroceryItem extends Rec {
+  place: GroceryPlace;
+  name: string;
+  size?: string; // as on the pack, e.g. "400 g tin"
+  qty: number;
+  bb?: ISODate; // best before
+}
+
 export interface Settings {
   rate: number; // rand per pound used for planning
   trackFrom: ISODate; // payments before this date are history: never "not ticked yet"
@@ -233,6 +244,7 @@ export interface State {
   dayRules: Record<string, DayRule>;
   travelSteps: Record<string, TravelStep>;
   travelNotes: Record<string, TravelNote>;
+  groceries: Record<string, GroceryItem>;
   settings: Settings;
 }
 
@@ -252,6 +264,7 @@ export const COLLECTIONS = [
   'dayRules',
   'travelSteps',
   'travelNotes',
+  'groceries',
 ] as const;
 export type CollectionName = (typeof COLLECTIONS)[number];
 
@@ -286,6 +299,7 @@ export function emptyState(now = Date.now()): State {
     dayRules: {},
     travelSteps: {},
     travelNotes: {},
+    groceries: {},
     settings: { rate: 22, trackFrom: '2026-11-10', remindDays: 2, u: now },
   };
 }

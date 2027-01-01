@@ -1,4 +1,5 @@
 import { diffDays, nice } from './dates';
+import { groceryNotice } from './groceries';
 import { money } from './money';
 import { dueSoon, notTicked } from './plan';
 import type { Occ, State } from './types';
@@ -26,11 +27,13 @@ export function morningMessage(state: State, today: string, target: PushTarget):
   const mine = (o: Occ) => target.scope === 'all' || o.item.person === target.person;
   const due = dueSoon(state, today).filter(mine);
   const late = notTicked(state, today).filter((o) => mine(o) && o.item.remind && diffDays(today, o.date) <= 14);
-  if (!due.length && !late.length) return null;
+  const food = groceryNotice(state, today);
+  if (!due.length && !late.length) return food && { title: food.title, body: food.lines.join('\n'), tag: `due-${today}`, url: './#/groceries?s=ac', count: 0 };
   const name = (o: Occ) => (target.scope === 'all' && state.people[o.item.person] ? `${o.item.name}` : o.item.name);
   const lines = due.slice(0, 5).map((o) => `${when(o, today)} · ${name(o)} ${money(o.amount, o.item.currency)}`);
   if (due.length > 5) lines.push(`and ${due.length - 5} more`);
   if (late.length) lines.push(`${late.length} earlier payment${late.length > 1 ? 's' : ''} not ticked off yet`);
+  if (food) lines.push(...food.lines);
   let title: string;
   if (due.length === 1) {
     const w = when(due[0], today);

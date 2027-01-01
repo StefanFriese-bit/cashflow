@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { addDays, addMonths, diffDays, monthEnd, monthName, nice, short, ymd } from '../engine/dates';
+import { toUse } from '../engine/groceries';
 import { money, round2 } from '../engine/money';
 import { balanceAt, dailyBalances, dueSoon, goalStatus, latestBalance, loanStatus, lowestPoint, notTicked, occurrences, toGBP } from '../engine/plan';
 import type { State } from '../engine/types';
@@ -72,6 +73,7 @@ export function Today({ state, today, nav }: { state: State; today: string; nav:
   const debtLeft = loans.reduce((s, l) => s + l.remaining, 0);
   const debtFree = loans.every((l) => l.remaining <= 0.5 || l.clearOn) ? loans.map((l) => l.clearOn || '').sort().pop() : undefined;
   const goals = live(state.goals).map((g) => goalStatus(state, g.id, today));
+  const use = toUse(state, today);
   const live_ = useLiveRate();
 
   if (!accounts.length) return <Welcome nav={nav} />;
@@ -103,6 +105,14 @@ export function Today({ state, today, nav }: { state: State; today: string; nav:
         {unconfirmed.length > 0 && (
           <Banner kind="info" icon="calendarQ" action={<button class="btn small" onClick={() => nav.go('payments', { filter: 'unconfirmed' })}>Check</button>}>
             <b>{unconfirmed.length} payments need their day checked</b> — the sheet only showed the week they fall in.
+          </Banner>
+        )}
+        {use.length > 0 && (
+          <Banner kind="warn" icon="alert" action={<button class="btn small" onClick={() => nav.go('groceries', { s: 'ac' })}>See</button>}>
+            <b>
+              {use.length} {use.length === 1 ? 'item' : 'items'} to use from the Apocalypse Cupboard.
+            </b>{' '}
+            First: {use[0].name}, best before {short(use[0].bb!)}.
           </Banner>
         )}
       </div>
@@ -343,7 +353,7 @@ export function BalanceSheet({ state, today, date: startDate, onClose }: { state
 function Welcome({ nav }: { nav: Nav }) {
   return (
     <div class="empty" style={{ paddingTop: '60px' }}>
-      <h1 class="title">Cash flow</h1>
+      <h1 class="title">LifeLine</h1>
       <p>Your household plan lives in your private store. Connect this device to load it.</p>
       <button class="btn primary" onClick={() => nav.go('settings')}>
         Connect

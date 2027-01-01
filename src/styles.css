@@ -2295,3 +2295,80 @@ table.days tr.open td {
     height: 100%;
   }
 }
+
+/* ---------- Groceries ---------- */
+.gr-seg .seg.full button {
+  flex: 1 1 auto;
+  padding: 8px 6px;
+  white-space: nowrap;
+}
+.travel-seg.gr-seg {
+  margin: 12px 0 14px;
+}
+.gr-card {
+  margin-top: 14px;
+}
+/* fixed columns: a long name wraps, and never pushes the + button off a phone */
+table.groceries {
+  table-layout: fixed;
+}
+table.groceries th:first-child {
+  overflow-wrap: anywhere;
+}
+table.groceries button.who {
+  white-space: normal;
+}
+table.groceries button.who span {
+  min-width: 0;
+}
+table.groceries thead th:nth-child(2) {
+  width: 108px;
+}
+table.groceries tr.band.past b,
+table.groceries td.bb.past {
+  color: var(--bad);
+}
+table.groceries tr.band.soon b,
+table.groceries td.bb.soon {
+  color: var(--warn);
+}
+table.groceries td.bb {
+  white-space: nowrap;
+}
+table.groceries td.bb small {
+  color: inherit;
+}
+table.groceries thead th:last-child,
+table.groceries td.qty {
+  width: 110px;
+  padding-left: 4px;
+  padding-right: 4px;
+  text-align: center;
+  white-space: nowrap;
+}
+.step {
+  display: inline-flex;
+  align-items: center;
+}
+.step b {
+  min-width: 32px;
+  font-weight: 700;
+}
+.step b.out {
+  color: var(--bad);
+}
+.step button {
+  width: 34px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.step button:disabled {
+  opacity: 0.4;
+}

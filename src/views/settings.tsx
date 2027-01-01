@@ -159,7 +159,7 @@ export function Settings({ state }: { state: State }) {
               <>
                 <Switch
                   label="Morning reminders on this device"
-                  sub={`About 8:00 UK time, when a payment is due in the next ${state.settings.remindDays} days.`}
+                  sub={`About 8:00 UK time, when a payment is due in the next ${state.settings.remindDays} days, or something in the Apocalypse Cupboard needs using.`}
                   checked={push.on}
                   onChange={async (v) => {
                     setBusy(true);
@@ -278,7 +278,7 @@ export function Settings({ state }: { state: State }) {
             {restoreMsg && <p class="small">{restoreMsg}</p>}
             <p class="muted small" style={{ marginBottom: '0px' }}>The Excel list has every dated payment from {state.settings.trackFrom} for a year.</p>
           </div>
-          <p class="muted small" style={{ textAlign: 'center' }}>Cash flow · version {__BUILD_DATE__}</p>
+          <p class="muted small" style={{ textAlign: 'center' }}>LifeLine · version {__BUILD_DATE__}</p>
         </div>
       </div>
     </div>

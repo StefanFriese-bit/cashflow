@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { todayUK, nice } from './engine/dates';
 import { money } from './engine/money';
+import { toUse } from './engine/groceries';
 import { dueSoon, notTicked } from './engine/plan';
 import { live } from './engine/types';
 import { pushState } from './push';
@@ -8,6 +9,7 @@ import { markPaid, me, setMe, useStore } from './store';
 import { Icon } from './ui';
 import { Compare } from './views/compare';
 import { ItemEditor, OccSheet, findOcc, newItem } from './views/editors';
+import { Groceries } from './views/groceries';
 import { Loans } from './views/loans';
 import { Payments, type PayFilter } from './views/payments';
 import { Settings } from './views/settings';
@@ -15,7 +17,7 @@ import { Today } from './views/today';
 import { Travel } from './views/travel';
 import { Weeks } from './views/weeks';
 
-export type Route = 'today' | 'weeks' | 'payments' | 'us' | 'loans' | 'travel' | 'settings';
+export type Route = 'today' | 'weeks' | 'payments' | 'us' | 'loans' | 'travel' | 'groceries' | 'settings';
 export interface Nav {
   go: (r: Route, params?: Record<string, string>) => void;
   openOcc: (key: string) => void;
@@ -26,7 +28,7 @@ export interface Nav {
 function parseHash(): { route: Route; params: Record<string, string> } {
   const h = location.hash.replace(/^#\/?/, '');
   const [path, qs] = h.split('?');
-  const route = (['today', 'weeks', 'payments', 'us', 'loans', 'travel', 'settings'].includes(path) ? path : 'today') as Route;
+  const route = (['today', 'weeks', 'payments', 'us', 'loans', 'travel', 'groceries', 'settings'].includes(path) ? path : 'today') as Route;
   return { route, params: Object.fromEntries(new URLSearchParams(qs || '')) };
 }
 
@@ -145,6 +147,7 @@ export function App() {
     { r: 'us', label: people.length === 2 ? `${people[0].name} & ${people[1].name}` : 'Us', icon: 'us' },
     { r: 'loans', label: 'Loans', icon: 'loans' },
     { r: 'travel', label: 'Travel & Visas', icon: 'travel' },
+    { r: 'groceries', label: 'Groceries', icon: 'groceries', dot: toUse(state, today).length || undefined },
   ];
   const wideRoute = route === 'weeks' && wide;
 
@@ -152,7 +155,7 @@ export function App() {
     <div class="app">
       <nav class="nav" aria-label="Main">
         <div class="brand">
-          Cash flow
+          LifeLine
           <small>{people.map((p) => p.name).join(' & ') || 'Household'}</small>
         </div>
         {tabs.map((t) => (
@@ -179,6 +182,7 @@ export function App() {
         {route === 'us' && <Compare state={state} today={today} nav={nav} />}
         {route === 'loans' && <Loans state={state} today={today} nav={nav} />}
         {route === 'travel' && <Travel state={state} today={today} nav={nav} section={params.s} />}
+        {route === 'groceries' && <Groceries state={state} today={today} nav={nav} section={params.s} />}
         {route === 'settings' && <Settings state={state} />}
       </main>
 

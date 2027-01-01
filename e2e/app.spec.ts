@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { fixture, withTravel } from '../tests/fixture';
+import { fixture, withGroceries, withTravel } from '../tests/fixture';
 
 async function open(page: Page, when: string, hash = '#/today', extra: Record<string, string> = {}, plan = fixture()) {
   await page.clock.setFixedTime(new Date(when));
@@ -284,4 +284,76 @@ test('travel: what-if saves nothing until asked; visas, costs and papers can be 
   await page.getByRole('switch', { name: /Every trip is in the log/ }).check();
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.locator('[data-table="away"] [data-person="c"]')).toHaveText('Pat27000270');
+});
+
+test('groceries: three lists, the two-month alarm, use one up, add two in a row', async ({ page }) => {
+  page.on('dialog', (d) => d.accept());
+  await open(page, '2027-01-01T09:00:00Z', '#/today', {}, withGroceries());
+  await expect(page).toHaveTitle('LifeLine');
+  const pop = page.getByRole('alertdialog', { name: 'Payments due soon' });
+  if (await pop.isVisible().catch(() => false)) await pop.getByRole('button', { name: 'OK' }).click();
+  const cash = () => page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('cashflow-state-v1')!);
+    return JSON.stringify([s.items, s.overrides, s.balances, s.goals, s.savings, s.trips, s.settings]);
+  });
+  const before = await cash();
+  const menu = page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /Groceries/ });
+  await expect(menu.locator('.dot')).toHaveText('2');
+  // Today says so, and takes you there
+  await expect(page.getByText('2 items to use from the Apocalypse Cupboard.')).toBeVisible();
+  await expect(page.getByText('First: Baked beans, best before 31 Dec 2026.')).toBeVisible();
+  await page.getByRole('button', { name: 'See', exact: true }).click();
+  await expect(page.locator('[data-band="past"]')).toContainText('Baked beans');
+  await expect(page.locator('[data-band="soon"]')).toContainText('50 days left');
+  await expect(page.locator('[data-band="later"]')).toContainText('Rice');
+  await expect(page.locator('[data-band="nodate"]')).toContainText('Salt');
+  await noSideScroll(page);
+  // every + button lies inside the list and every name inside its column, on the narrowest phone too, whatever the name
+  const size = page.viewportSize()!;
+  for (const width of [size.width, 360]) {
+    await page.setViewportSize({ width, height: size.height });
+    const over = await page.evaluate(() => {
+      const edge = document.querySelector('.gr-card')!.getBoundingClientRect().right;
+      const cut = [...document.querySelectorAll('.step button')].filter((b) => b.getBoundingClientRect().right > edge);
+      const spill = [...document.querySelectorAll('.groceries .who span')].filter((n) => n.getBoundingClientRect().right > n.closest('th')!.getBoundingClientRect().right);
+      return cut.length + spill.length;
+    });
+    expect(over).toBe(0);
+  }
+  await page.setViewportSize(size);
+  // one less; the last one takes the line and its alarm away
+  await page.getByRole('button', { name: 'One less Chopped tomatoes' }).click();
+  await expect(page.locator('[data-grocery="g1"] .step b')).toHaveText('5');
+  await page.getByRole('button', { name: 'One less Baked beans' }).click();
+  await expect(page.locator('[data-grocery="g3"]')).toHaveCount(0);
+  await expect(menu.locator('.dot')).toHaveText('1');
+  // the fridge keeps a line at 0
+  await page.getByRole('tab', { name: 'Fridge' }).click();
+  await page.getByRole('button', { name: 'One less Milk' }).click();
+  await expect(page.locator('[data-grocery="g5"] .step b')).toHaveText('0');
+  await expect(page.getByRole('button', { name: 'One less Milk' })).toBeDisabled();
+  // the pantry: two in a row without closing the form
+  await page.getByRole('tab', { name: 'Pantry' }).click();
+  await expect(page.getByText('Nothing listed yet.')).toBeVisible();
+  await page.getByRole('button', { name: 'Add an item' }).click();
+  const dlg = page.getByRole('dialog');
+  await expect(dlg.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+  await dlg.getByLabel('Item', { exact: true }).fill('Pasta');
+  await dlg.getByLabel('How many').fill('3');
+  await dlg.getByRole('button', { name: 'Save and add another' }).click();
+  await expect(dlg.getByLabel('Item', { exact: true })).toHaveValue('');
+  await dlg.getByLabel('Item', { exact: true }).fill('Honey');
+  // moved to the reserve, it asks for a date
+  await dlg.getByRole('tab', { name: 'Apocalypse Cupboard' }).click();
+  await dlg.getByLabel('Best before').fill('2027-02-01');
+  await noSideScroll(page);
+  await dlg.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.locator('[data-grocery]')).toHaveCount(1);
+  await expect(page.locator('[data-grocery]')).toContainText('Pasta');
+  await expect(menu.locator('.dot')).toHaveText('2');
+  // it survives a reload, and nothing in the cash flow moved
+  await page.reload();
+  await page.getByRole('tab', { name: 'Apocalypse Cupboard' }).click();
+  await expect(page.locator('[data-band="soon"]')).toContainText('Honey');
+  expect(await cash()).toBe(before);
 });

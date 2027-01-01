@@ -45,3 +45,14 @@ export function withTravel(u = 1): State {
   s.travelNotes.s1 = { id: 's1', kind: 'source', text: 'Fees', url: 'https://example.com/', date: '2026-12-31', order: 1, u };
   return s;
 }
+
+/** The same household with made-up groceries. Today in the tests: Fri 1 Jan 2027. */
+export function withGroceries(u = 1): State {
+  const s = fixture(u);
+  s.groceries.g1 = { id: 'g1', place: 'ac', name: 'Chopped tomatoes', size: '400 g tin', qty: 6, bb: '2027-02-20', u };
+  s.groceries.g2 = { id: 'g2', place: 'ac', name: 'Rice', size: '1 kg', qty: 2, bb: '2028-05-31', u };
+  s.groceries.g3 = { id: 'g3', place: 'ac', name: 'Baked beans', size: '415 g tin', qty: 1, bb: '2026-12-31', u };
+  s.groceries.g4 = { id: 'g4', place: 'ac', name: 'Salt', qty: 1, u };
+  s.groceries.g5 = { id: 'g5', place: 'fridge', name: 'Milk', size: '2 litres', qty: 1, u };
+  return s;
+}

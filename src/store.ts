@@ -1,6 +1,6 @@
 import { useEffect, useReducer } from 'preact/hooks';
 import { merge, sameContent, upgrade } from './engine/merge';
-import type { Balance, CollectionName, Goal, Item, Loan, Note, Occ, Override, Repayment, SavingsMove, Settings, State } from './engine/types';
+import type { Balance, CollectionName, Goal, GroceryItem, Item, Loan, Note, Occ, Override, Repayment, SavingsMove, Settings, State } from './engine/types';
 import { emptyState } from './engine/types';
 import { readFile, writeFile, SyncError, type Conn } from './sync/github';
 import { todayUK } from './engine/dates';
@@ -180,6 +180,13 @@ export function saveTravel<C extends 'travellers' | 'trips' | 'dayRules' | 'trav
 export function deleteTravel(c: 'trips' | 'travelSteps' | 'travelNotes', id: string) {
   const r = state[c][id];
   if (r) put(c, { ...r, del: true } as never);
+}
+export function saveGrocery(x: GroceryItem) {
+  put('groceries', x);
+}
+export function deleteGrocery(id: string) {
+  const x = state.groceries[id];
+  if (x) put('groceries', { ...x, del: true });
 }
 export function saveSettings(patch: Partial<Settings>) {
   state = { ...state, settings: { ...state.settings, ...patch, u: now() } };

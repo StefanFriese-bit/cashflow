@@ -106,5 +106,5 @@ export async function disablePush(): Promise<string | null> {
 
 export async function testNotification(): Promise<void> {
   const reg = await navigator.serviceWorker.ready;
-  await reg.showNotification('Cash flow', { body: 'Notifications work on this device.', icon: 'pwa-192x192.png', badge: 'pwa-64x64.png', tag: 'test' });
+  await reg.showNotification('LifeLine', { body: 'Notifications work on this device.', icon: 'pwa-192x192.png', badge: 'pwa-64x64.png', tag: 'test' });
 }

@@ -1,6 +1,6 @@
-# Cash flow
+# LifeLine
 
-A household cash-flow web app for the phone and the laptop: every regular payment, week by week, who pays what,
+A household web app (cash flow, travel days, groceries; it began as "Cash flow", and the address keeps that name) for the phone and the laptop: every regular payment, week by week, who pays what,
 loans and savings goals, a pop-up and a morning notification for payments due in the next days.
 
 The plan itself is NOT in this repository. It lives in a separate private repository and each device reads and
