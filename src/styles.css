@@ -2984,3 +2984,11 @@ table.groceries tbody + tbody tr.band.tap th {
 .field .ch-places {
   margin: 0;
 }
+
+.shop-head {
+  margin: 14px 2px 8px;
+  font-size: 17px;
+}
+.ch-add + .cat-tip {
+  margin-top: 10px;
+}

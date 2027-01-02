@@ -345,3 +345,17 @@ function reserveNotice(state: State, today: ISODate): { title: string; lines: st
   if (list.length > 4) lines.push(`and ${list.length - 4} more to use`);
   return { title: list.length === 1 ? `Use ${list[0].name} by ${short(list[0].bb!)}` : `${list.length} things to use from the Apocalypse Cupboard`, lines };
 }
+
+const plainName = (x: GroceryItem) => x.name.trim().toLowerCase();
+/** Where it is bought: its own shop, or that of the same thing elsewhere in the house. '' = the usual shop. */
+export const shopOf = (state: State, x: GroceryItem): string => x.shop || live(state.groceries).find((y) => y.shop && y.place !== 'ac' && plainName(y) === plainName(x))?.shop || '';
+/** The other shops in use, by name. */
+export const shops = (state: State): string[] => [...new Set(live(state.groceries).map((x) => x.shop || '').filter(Boolean))].sort();
+/** What else comes from that shop and is not on the list yet, so it can be looked at while there. */
+export function alsoFrom(state: State, shop: string, listed: GroceryItem[]): GroceryItem[] {
+  const names = new Set(listed.map(plainName));
+  return live(state.groceries)
+    .filter((x) => x.place !== 'ac' && x.place !== 'buy' && shopOf(state, x) === shop)
+    .sort(byName)
+    .filter((x) => !names.has(plainName(x)) && names.add(plainName(x)));
+}

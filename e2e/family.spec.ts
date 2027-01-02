@@ -628,3 +628,39 @@ test('adding from the wrong page: it asks where, says where it went, and can be 
   await expect(page.locator('[data-grocery]')).toHaveCount(1);
   await expect(page.locator('[data-grocery]')).toContainText('Cream');
 });
+
+test('another shop has its own part of the shopping list, with what else comes from there', async ({ page, context }) => {
+  const gh = gitHub(plan());
+  const g = {
+    o: { id: 'o', place: 'pantry', name: 'Olive oil', qty: 3.75, min: 2, shop: 'Big Store', u: 1 },
+    r: { id: 'r', place: 'pantry', name: 'Rice', qty: 0.5, min: 1, u: 1 },
+    t: { id: 't', place: 'pantry', name: 'Tinned tomatoes', qty: 7, u: 1 },
+    w: { id: 'w', place: 'buy', name: 'Tinned tomatoes', qty: 1, u: 1 },
+  };
+  gh.stores['cashflow-groceries']['groceries.json'] = { text: JSON.stringify({ v: 1, groceries: g }), sha: 'g' };
+  await gh.on(context);
+  await page.goto(`groceries/#k=${FAMILY}`);
+  await page.getByRole('tab', { name: 'Shopping list' }).click();
+  const usual = page.getByRole('list', { name: 'Shopping list' });
+  const big = page.locator('[data-shop="Big Store"]');
+  await expect(usual.getByRole('listitem')).toHaveCount(2);
+  await expect(big).toContainText('Nothing needed.');
+  await expect(big).toContainText('Still in stock: Olive oil (3¾)');
+  // chosen in the form of the stock line: what was asked for moves along
+  await page.getByRole('tab', { name: 'Pantry' }).click();
+  await page.locator('[data-grocery="t"] .who').click();
+  await page.getByRole('dialog').getByLabel('Bought at').selectOption('Big Store');
+  await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
+  // a new shop is typed
+  await page.locator('[data-grocery="r"] .who').click();
+  await page.getByRole('dialog').getByLabel('Bought at').selectOption('Another shop');
+  await page.getByRole('dialog').getByLabel('Name of the shop').fill(' Corner Shop ');
+  await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
+  await expect.poll(() => [gh.groceries().t.shop, gh.groceries().r.shop]).toEqual(['Big Store', 'Corner Shop']);
+  await page.getByRole('tab', { name: 'Shopping list' }).click();
+  await expect(big.getByRole('listitem')).toHaveCount(1);
+  await expect(big).toContainText('Not there, or not going?');
+  await expect(page.locator('[data-shop="Corner Shop"]')).toContainText('Rice');
+  await expect(usual).toHaveCount(0);
+  await noSideScroll(page);
+});

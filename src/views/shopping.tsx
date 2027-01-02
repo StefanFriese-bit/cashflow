@@ -1,6 +1,6 @@
 // The shopping list: what somebody asked for, and by itself whatever drops below its minimum (Stefan 02/01/2027).
 import { useState } from 'preact/hooks';
-import { PLACES, amount, amountOf, counted, pack, ask, asked, belowMin, bought, move, packText, show, toBuy, why } from '../engine/groceries';
+import { PLACES, alsoFrom, amount, amountOf, counted, pack, ask, asked, belowMin, bought, move, packText, shopOf, shops, show, toBuy, totalOf, why } from '../engine/groceries';
 import type { GroceryItem, GroceryPlace, State } from '../engine/types';
 import { deleteGrocery, getState, newId, saveGrocery } from '../store';
 import { Field, Icon, Sheet } from '../ui';
@@ -35,6 +35,41 @@ export function Shopping({ state }: { state: State }) {
   const wanted = asked(state);
   const low = belowMin(state);
   const the = (v: GroceryPlace) => PLACES.find((p) => p.v === v)!.the;
+  const wantedLine = (x: GroceryItem) => (
+    <li key={x.id} data-wanted={x.id}>
+      <div>
+        <b class="many">{show(x.qty)}</b>
+        <span class="n">{x.name}</span>
+        <Bought item={x} onPick={(to) => setDone(saveAll(move(state, x, 'buy', to, x.qty, newId('gr')), `${x.name}: ${show(x.qty)} put in ${the(to)}.`))} />
+        <button type="button" class="iconbtn" aria-label={`Take ${x.name} off the shopping list`} onClick={() => deleteGrocery(x.id)}>
+          <Icon name="close" />
+        </button>
+      </div>
+    </li>
+  );
+  const lowLine = (x: GroceryItem) => {
+    const n = toBuy(state, x);
+    const to = bought(state, x, n);
+    const put = [to.qty > x.qty && `${amountOf(x, to.qty - x.qty)} put in ${the(x.place)}`, (to.frozen || 0) > (x.frozen || 0) && `${amountOf(x, (to.frozen || 0) - (x.frozen || 0))} put in the freezer`].filter(Boolean).join(', ');
+    return (
+      <li key={x.id} data-low={x.id}>
+        <div>
+          <b class="many">{amount(x, n)}</b>
+          <span class="n">
+            {x.name}
+            <small>{[x.size, pack(x) === 1 ? '' : counted(x) === 'packs' ? `pack${n > pack(x) ? 's' : ''} of ${pack(x)}` : packText(n, x.per)].filter(Boolean).join(' · ')}</small>
+            <small class="why">{why(state, x)}</small>
+          </span>
+          <button type="button" class="btn small" aria-label={`Bought ${x.name}`} onClick={() => setDone(saveAll([to], `${x.name}: ${put}.`))}>
+            Bought
+          </button>
+        </div>
+      </li>
+    );
+  };
+  const other = shops(state);
+  const at = (shop: string) => ({ shop, wanted: wanted.filter((x) => shopOf(state, x) === shop), low: low.filter((x) => shopOf(state, x) === shop) });
+  const usual = at('');
   return (
     <div class="changes">
       <button type="button" class="btn block ch-add" onClick={() => setAdding(true)}>
@@ -42,44 +77,35 @@ export function Shopping({ state }: { state: State }) {
       </button>
       <DoneLine done={done} onClose={() => setDone(null)} />
       <p class="muted cat-tip">Organic whenever they have it, otherwise the normal one.</p>
-      {wanted.length + low.length > 0 ? (
+      {other.length > 0 && <h2 class="shop-head">Usual shop</h2>}
+      {usual.wanted.length + usual.low.length > 0 ? (
         <ul class="card tight ch-list shop" aria-label="Shopping list">
-          {wanted.map((x) => (
-            <li key={x.id} data-wanted={x.id}>
-              <div>
-                <b class="many">{show(x.qty)}</b>
-                <span class="n">{x.name}</span>
-                <Bought item={x} onPick={(to) => setDone(saveAll(move(state, x, 'buy', to, x.qty, newId('gr')), `${x.name}: ${show(x.qty)} put in ${the(to)}.`))} />
-                <button type="button" class="iconbtn" aria-label={`Take ${x.name} off the shopping list`} onClick={() => deleteGrocery(x.id)}>
-                  <Icon name="close" />
-                </button>
-              </div>
-            </li>
-          ))}
-          {low.map((x) => {
-            const n = toBuy(state, x);
-            const to = bought(state, x, n);
-            const put = [to.qty > x.qty && `${amountOf(x, to.qty - x.qty)} put in ${the(x.place)}`, (to.frozen || 0) > (x.frozen || 0) && `${amountOf(x, (to.frozen || 0) - (x.frozen || 0))} put in the freezer`].filter(Boolean).join(', ');
-            return (
-              <li key={x.id} data-low={x.id}>
-                <div>
-                  <b class="many">{amount(x, n)}</b>
-                  <span class="n">
-                    {x.name}
-                    <small>{[x.size, pack(x) === 1 ? '' : counted(x) === 'packs' ? `pack${n > pack(x) ? 's' : ''} of ${pack(x)}` : packText(n, x.per)].filter(Boolean).join(' · ')}</small>
-                    <small class="why">{why(state, x)}</small>
-                  </span>
-                  <button type="button" class="btn small" aria-label={`Bought ${x.name}`} onClick={() => setDone(saveAll([to], `${x.name}: ${put}.`))}>
-                    Bought
-                  </button>
-                </div>
-              </li>
-            );
-          })}
+          {usual.wanted.map(wantedLine)}
+          {usual.low.map(lowLine)}
         </ul>
       ) : (
         <p class="muted ch-none">Nothing to buy.</p>
       )}
+      {other.map(at).map((g) => {
+        const more = alsoFrom(state, g.shop, [...g.wanted, ...g.low]);
+        return (
+          <section key={g.shop} data-shop={g.shop}>
+            <h2 class="shop-head">{g.shop}</h2>
+            {g.wanted.length + g.low.length > 0 ? (
+              <>
+                <ul class="card tight ch-list shop" aria-label={g.shop}>
+                  {g.wanted.map(wantedLine)}
+                  {g.low.map(lowLine)}
+                </ul>
+                <p class="muted cat-tip">Not there, or not going? Buy it at the usual shop.</p>
+              </>
+            ) : (
+              <p class="muted ch-none">Nothing needed.</p>
+            )}
+            {more.length > 0 && <p class="muted cat-tip">Still in stock: {more.map((x) => `${x.name} (${amountOf(x, totalOf(state, x))})`).join(', ')}.</p>}
+          </section>
+        );
+      })}
       {adding && (
         <AddSheet
           name=""

@@ -221,6 +221,7 @@ export interface GroceryItem extends Rec {
   low?: number; // fridge items only: say "take one out" when the fridge is down to this many (unset = less than half of one)
   refill?: string; // the refill pack it is filled up from, when chosen by hand ('' = none; unset = found by its name)
   cat?: string; // its category, when chosen by hand (unset = guessed from the name)
+  shop?: string; // where it is bought, when that is not the usual shop
   min?: number; // how many there should always be; below it, it goes on the shopping list (unset = when finished)
   bb?: ISODate; // best before
   receipt?: string; // the shop's own name for it, to recognise it on the next receipt

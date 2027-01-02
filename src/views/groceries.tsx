@@ -5,7 +5,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { short } from '../engine/dates';
 import { catOf, categories } from '../engine/categories';
-import { ALARM_MONTHS, PLACES, amount, amountOf, counted, factor, type Count, below, belowMin, fillUp, find, held, asked, leftIn, leftText, move, needsFill, needsOut, pack, packText, refillOf, refills, reserve, show, stage, stock, takeOne, tidy, withHeld, type Stage } from '../engine/groceries';
+import { ALARM_MONTHS, PLACES, amount, amountOf, counted, factor, type Count, below, belowMin, fillUp, find, held, asked, leftIn, leftText, move, needsFill, needsOut, pack, packText, refillOf, refills, reserve, show, stage, stock, takeOne, tidy, withHeld, type Stage, shops } from '../engine/groceries';
 import type { GroceryItem, GroceryPlace, State } from '../engine/types';
 import { deleteGrocery, newId, saveGrocery } from '../store';
 import { Field, Icon, Seg, Sheet } from '../ui';
@@ -454,6 +454,39 @@ function MoveSheet({ item, here, from, to, onMove, onClose }: { item: GroceryIte
   );
 }
 
+/** The usual shop, one that is in use already, or a new name. */
+function ShopPick({ value, all, onChange }: { value: string; all: string[]; onChange: (shop: string) => void }) {
+  const [typing, setTyping] = useState(false);
+  return (
+    <>
+      <Field label="Bought at">
+        <select
+          class="input"
+          value={typing ? '+' : value}
+          onChange={(e) => {
+            const v = e.currentTarget.value;
+            setTyping(v === '+');
+            onChange(v === '+' ? '' : v);
+          }}
+        >
+          <option value="">Usual shop</option>
+          {all.map((s) => (
+            <option key={s} value={s}>
+              {s}
+            </option>
+          ))}
+          <option value="+">Another shop</option>
+        </select>
+      </Field>
+      {typing && (
+        <Field label="Name of the shop">
+          <input class="input" value={value} autoComplete="off" onInput={(e) => onChange(e.currentTarget.value)} />
+        </Field>
+      )}
+    </>
+  );
+}
+
 /** Where it is kept: the same icons as on Changes. Nothing is lit until somebody chooses. */
 function PlacePick({ value, onChange }: { value?: GroceryPlace; onChange: (p: GroceryPlace) => void }) {
   return (
@@ -495,6 +528,7 @@ function GroceryEditor({ state, item, placed, onClose, onNext, onSaved, onDone }
       low: cold ? d.low || undefined : undefined,
       bb: d.bb || undefined,
       per: pack(d) > 1 ? d.per : undefined,
+      shop: shops(state).find((y) => y.toLowerCase() === d.shop?.trim().toLowerCase()) || d.shop?.trim() || undefined,
     };
     if (isNew) onDone(saveAll([x], `${x.name} is in ${the}.`));
     else saveGrocery(x);
@@ -530,6 +564,7 @@ function GroceryEditor({ state, item, placed, onClose, onNext, onSaved, onDone }
           ))}
         </select>
       </Field>
+      {d.place !== 'ac' && <ShopPick value={d.shop || ''} all={shops(state)} onChange={(shop) => setD({ ...d, shop })} />}
       {chosen && (d.place === 'pantry' || d.place === 'household') && packs.length > 0 && !packs.some((y) => y.id === d.id) && (
         <Field label="Filled up from" hint="While that has enough to fill it, it is not put on the shopping list. Both need their size filled in.">
           <select class="input" value={refillOf(state, d)?.id || ''} onChange={(e) => setD({ ...d, refill: e.currentTarget.value })}>
