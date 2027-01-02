@@ -351,3 +351,37 @@ test('units or packs: the switch turns stock and minimum over together', async (
   await page.getByRole('tab', { name: 'Shopping list' }).click();
   await expect(page.locator('[data-low="e"]')).toContainText('Finished, minimum 1 pack');
 });
+
+test('search in a list: only what matches, and where else it is', async ({ page, context }) => {
+  const gh = gitHub(plan());
+  const g = { m: { id: 'm', place: 'fridge', name: 'Milk', qty: 2, u: 1 }, b: { id: 'b', place: 'fridge', name: 'Butter', qty: 1, frozen: 2, u: 1 }, p: { id: 'p', place: 'pantry', name: 'Peanut butter', qty: 1, u: 1 }, r: { id: 'r', place: 'pantry', name: 'Rice', qty: 1, u: 1 } };
+  gh.stores['cashflow-groceries']['groceries.json'] = { text: JSON.stringify({ v: 1, groceries: g }), sha: 'g' };
+  await gh.on(context);
+  await page.goto(`groceries/#k=${FAMILY}`);
+  await page.getByRole('tab', { name: 'Fridge' }).click();
+  const rows = page.locator('[data-grocery]');
+  const box = page.getByRole('searchbox');
+  await expect(rows).toHaveCount(2);
+  await box.fill('BUT');
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText('Butter');
+  await expect(page.getByRole('button', { name: 'Freezer 1' })).toBeVisible();
+  // what is found works as ever, and stays in view
+  await page.getByRole('button', { name: 'One more Butter' }).click();
+  await expect(rows.locator('.step b')).toHaveText('2');
+  await noSideScroll(page);
+  // one tap to the other place, the search goes along
+  await page.getByRole('button', { name: 'Pantry 1' }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText('Peanut butter');
+  await box.fill('milk');
+  await expect(page.getByText('Not in the pantry.')).toBeVisible();
+  // a tab by hand starts clean, and so does adding something
+  await page.getByRole('tab', { name: 'Fridge' }).click();
+  await expect(box).toHaveValue('');
+  await expect(rows).toHaveCount(2);
+  await box.fill('milk');
+  await page.getByRole('button', { name: 'Add an item' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+  await expect(rows).toHaveCount(2);
+});

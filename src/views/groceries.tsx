@@ -4,7 +4,7 @@
 import { useState } from 'preact/hooks';
 import { short } from '../engine/dates';
 import { catOf, categories } from '../engine/categories';
-import { ALARM_MONTHS, PLACES, amount, amountOf, counted, factor, type Count, belowMin, held, isShort, asked, leftText, move, needsOut, pack, packText, show, stage, stock, tidy, withHeld, type Stage } from '../engine/groceries';
+import { ALARM_MONTHS, PLACES, amount, amountOf, counted, factor, type Count, belowMin, find, held, isShort, asked, leftText, move, needsOut, pack, packText, show, stage, stock, tidy, withHeld, type Stage } from '../engine/groceries';
 import type { GroceryItem, GroceryPlace, State } from '../engine/types';
 import { deleteGrocery, newId, saveGrocery } from '../store';
 import { Field, Icon, Seg, Sheet } from '../ui';
@@ -45,6 +45,7 @@ export const firstTab = (family?: boolean): Tab => (family ? 'changes' : 'fridge
 export function Groceries({ state, today, section, onTab, family }: { state: State; today: string; section?: string; onTab: (tab: Tab) => void; family?: boolean }) {
   const tab = (section || firstTab(family)) as Tab;
   const n = asked(state).length + belowMin(state).length;
+  const [text, setText] = useState(''); // the search in a list; another tab starts without it, unless the search led there
   const list = {
     v: 'buy' as Tab,
     name: 'Shopping list',
@@ -58,20 +59,23 @@ export function Groceries({ state, today, section, onTab, family }: { state: Sta
     <div>
       <h1 class="title">Groceries</h1>
       <div class="travel-seg gr-seg gr-tabs">
-        <Seg<Tab> full value={tab === 'changes' || tab === 'buy' ? tab : PLACES.find((p) => p.v === tab)?.v || 'fridge'} options={family ? [CHANGES, ...TABS, list] : [...TABS, CHANGES, list]} onChange={onTab} />
+        <Seg<Tab> full value={tab === 'changes' || tab === 'buy' ? tab : PLACES.find((p) => p.v === tab)?.v || 'fridge'} options={family ? [CHANGES, ...TABS, list] : [...TABS, CHANGES, list]} onChange={(t) => { setText(''); onTab(t); }} />
       </div>
-      {tab === 'changes' ? <Changes state={state} /> : tab === 'buy' ? <Shopping state={state} /> : <Stock key={tab} state={state} today={today} section={tab} />}
+      {tab === 'changes' ? <Changes state={state} /> : tab === 'buy' ? <Shopping state={state} /> : <Stock key={tab} state={state} today={today} section={tab} text={text} onText={setText} onPlace={onTab} />}
     </div>
   );
 }
 
-function Stock({ state, today, section }: { state: State; today: string; section?: string }) {
+function Stock({ state, today, section, text, onText, onPlace }: { state: State; today: string; section?: string; text: string; onText: (t: string) => void; onPlace: (p: GroceryPlace) => void }) {
   const at = PLACES.find((p) => p.v === section) || PLACES[0];
   const [open, setOpen] = useState<GroceryItem | null>(null);
   const [moving, setMoving] = useState<{ id: string; to: GroceryPlace } | null>(null);
   const [count, setCount] = useState<{ id: string; to: Count } | null>(null);
   const [catsOpen, setCatsOpen] = useState(false);
-  const list = stock(state, at.v);
+  const all = stock(state, at.v);
+  const found = text.trim() ? find(state, text) : null;
+  const list = found ? all.filter((x) => found.some((f) => f.place === at.v && f.item.id === x.id)) : all;
+  const elsewhere = found ? PLACES.filter((p) => p.v !== at.v).map((p) => ({ ...p, n: found.filter((f) => f.place === p.v).length })).filter((p) => p.n) : [];
   const cats = categories(state);
   const ac = at.v === 'ac';
   const fridge = at.v === 'fridge';
@@ -88,7 +92,7 @@ function Stock({ state, today, section }: { state: State; today: string; section
   const shift = (x: GroceryItem, to: GroceryPlace, n: number, bb?: string, from = at.v) => move(state, x, from, to, n, newId('gr'), bb).forEach(saveGrocery);
   /** Only one there: it goes. More, or to the Apocalypse Cupboard (which wants a date): ask. */
   const pick = (x: GroceryItem, to: GroceryPlace) => (held(x, at.v) > 1 || to === 'ac' ? setMoving({ id: x.id, to }) : shift(x, to, held(x, at.v)));
-  const going = moving ? list.find((x) => x.id === moving.id) : undefined;
+  const going = moving ? all.find((x) => x.id === moving.id) : undefined;
   const mover = (x: GroceryItem) =>
     fridge && needsOut(x) ? (
       <button class="btn small primary" aria-label={`Take one ${x.name} out of the freezer`} onClick={() => shift(x, 'fridge', pack(x), undefined, 'freezer')}>
@@ -157,12 +161,34 @@ function Stock({ state, today, section }: { state: State; today: string; section
 
   return (
     <div>
-      <button class="btn primary small" onClick={() => setOpen(blank(at.v))}>
-        <Icon name="plus" /> Add an item
-      </button>{' '}
-      <button class="btn small" onClick={() => setCatsOpen(true)}>
-        <Icon name="list" /> Categories
-      </button>
+      <div class="gr-tools">
+        <button
+          class="btn primary small"
+          onClick={() => {
+            onText(''); // or the new one could be hidden by the search
+            setOpen(blank(at.v));
+          }}
+        >
+          <Icon name="plus" /> Add an item
+        </button>
+        <button class="btn small" onClick={() => setCatsOpen(true)}>
+          <Icon name="list" /> Categories
+        </button>
+        <label class="ch-search">
+          <Icon name="search" />
+          <input class="input" type="search" aria-label={`Search ${at.the}`} placeholder={`Search ${at.the}`} autoComplete="off" autoCorrect="off" value={text} onInput={(e) => onText(e.currentTarget.value)} />
+        </label>
+      </div>
+      {elsewhere.length > 0 && (
+        <div class="gr-else">
+          Also in:
+          {elsewhere.map((p) => (
+            <button key={p.v} class="btn small" onClick={() => onPlace(p.v)}>
+              {p.label} {p.n}
+            </button>
+          ))}
+        </div>
+      )}
       <div class="card tight days-card gr-card">
         {list.length ? (
           <table class={`days groceries ${ac ? 'dated' : ''}`}>
@@ -218,7 +244,7 @@ function Stock({ state, today, section }: { state: State; today: string; section
             )}
           </table>
         ) : (
-          <div class="empty">Nothing listed yet.</div>
+          <div class="empty">{found ? `Not in ${at.the}.` : 'Nothing listed yet.'}</div>
         )}
       </div>
 
