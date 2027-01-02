@@ -177,3 +177,14 @@ test('changes: half full, packs, out of the freezer, undo, and the grocery list'
   await expect(page.locator('.gr-card .step b')).toHaveText('2');
   await noSideScroll(page);
 });
+
+test('the family’s page is light on a phone in dark mode too', async ({ page, context }) => {
+  const gh = gitHub(plan());
+  gh.stores['cashflow-groceries']['groceries.json'] = { text: JSON.stringify({ v: 1, groceries: plan().groceries }), sha: 'g' };
+  await gh.on(context);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto(`groceries/#k=${FAMILY}`);
+  await page.getByRole('searchbox').fill('mi');
+  const colours = await page.evaluate(() => [document.body, document.querySelector('.ch-list')!].map((n) => getComputedStyle(n).backgroundColor));
+  expect(colours).toEqual(['rgb(244, 239, 228)', 'rgb(255, 253, 248)']);
+});
