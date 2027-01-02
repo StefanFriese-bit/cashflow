@@ -30,6 +30,7 @@ const ICONS: Record<string, ComponentChildren> = {
   chevron: [P('M9 6l6 6-6 6')],
   back: [P('M15 6l-6 6 6 6')],
   search: [<circle cx="11" cy="11" r="7" />, P('M20 20l-3.5-3.5')],
+  swap: [P('M4 8.500h14M14 4.500l4 4-4 4M20 15.500H6M10 11.500l-4 4 4 4')],
   arrowRight: [P('M5 12h14M13 6l6 6-6 6')],
   sync: [P('M20 11a8 8 0 0 0-14.3-4.9L4 8'), P('M4 3v5h5'), P('M4 13a8 8 0 0 0 14.3 4.9L20 16'), P('M20 21v-5h-5')],
   edit: [P('M4 20h4L19 9l-4-4L4 16v4z'), P('M13.5 6.5l4 4')],

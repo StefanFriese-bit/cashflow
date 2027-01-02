@@ -82,7 +82,7 @@ test('the family’s link: milk in three taps, the groceries only, and back into
   await p.clock.setFixedTime(new Date(NOW));
   await p.goto(`${baseURL}groceries/#k=${FAMILY}`);
   await expect(p).toHaveTitle('Groceries');
-  await expect(p.getByRole('tab')).toHaveText([/Changes/, /Fridge/, /Freezer/, /Pantry/, /Household/, /A/]);
+  await expect(p.getByRole('tab')).toHaveText([/Changes/, /Fridge/, /Freezer/, /Pantry/, /Household/, /A/, /Shopping list/]);
   await expect(p.locator('nav, a')).toHaveCount(0); // no way to the rest
   await expect(p.locator('link[rel=manifest]')).toHaveCount(0); // the saved icon opens this page, not LifeLine
   await expect(p.getByText('Saved — in step')).toBeVisible();
@@ -153,8 +153,14 @@ test('changes: half full, packs, out of the freezer, undo, and the grocery list'
   await page.getByRole('button', { name: 'All 12' }).click();
   await noSideScroll(page);
   await process.click();
-  const list = page.getByRole('region', { name: 'Grocery list' });
-  await expect(list.locator('[data-ranout="e"]')).toContainText('Finished');
+  const list = page.getByRole('list', { name: 'Shopping list' });
+  const shop = page.getByRole('tab', { name: 'Shopping list' });
+  await expect(status).toContainText('It is on the shopping list');
+  await expect(shop).toContainText('1');
+  await shop.click();
+  await expect(list.locator('[data-low="e"]')).toContainText('Finished');
+  await expect(list.locator('[data-low="e"]')).toContainText('1 pack of 12');
+  await page.getByRole('tab', { name: 'Changes' }).click();
   // butter out of the freezer, into the fridge
   await page.getByRole('button', { name: 'Freezer' }).click();
   await found.first().click();
@@ -168,6 +174,7 @@ test('changes: half full, packs, out of the freezer, undo, and the grocery list'
   const dlg = page.getByRole('dialog');
   await dlg.getByRole('button', { name: 'One more' }).click();
   await dlg.getByRole('button', { name: 'Add', exact: true }).click();
+  await shop.click();
   await expect(list.locator('[data-wanted]')).toContainText('Batteries AAA');
   await noSideScroll(page);
   await list.getByLabel('Bought Batteries AAA, put in').selectOption('household');
@@ -187,4 +194,51 @@ test('the family’s page is light on a phone in dark mode too', async ({ page, 
   await page.getByRole('searchbox').fill('mi');
   const colours = await page.evaluate(() => [document.body, document.querySelector('.ch-list')!].map((n) => getComputedStyle(n).backgroundColor));
   expect(colours).toEqual(['rgb(244, 239, 228)', 'rgb(255, 253, 248)']);
+});
+
+test('the minimum: at it nothing happens, below it the shopping list has it; bought puts it back', async ({ page, context }) => {
+  const gh = gitHub(plan());
+  const g = { c: { id: 'c', place: 'fridge', name: 'Cherry tomatoes, sweet and organic', size: '250 g', qty: 1, u: 1 }, b: { id: 'b', place: 'fridge', name: 'Butter', qty: 2, frozen: 2, u: 1 } };
+  gh.stores['cashflow-groceries']['groceries.json'] = { text: JSON.stringify({ v: 1, groceries: g }), sha: 'g' };
+  await gh.on(context);
+  await page.goto(`groceries/#k=${FAMILY}`);
+  const shop = page.getByRole('tab', { name: 'Shopping list' });
+  await page.getByRole('tab', { name: 'Fridge' }).click();
+  const min = page.getByLabel('Minimum Cherry tomatoes');
+  await min.fill('1');
+  await min.press('Enter');
+  await expect.poll(() => gh.groceries().c.min).toBe(1);
+  await expect(shop.locator('.n')).toHaveCount(0);
+  await min.fill('x');
+  await min.blur();
+  await expect(min).toHaveValue('1'); // not a number: as it was
+  // everything inside its own column, names not broken up, on the narrowest phone too
+  const size = page.viewportSize()!;
+  for (const width of [size.width, 360]) {
+    await page.setViewportSize({ width, height: size.height });
+    const bad = await page.evaluate(() => {
+      const out = [...document.querySelectorAll('.groceries td button, .groceries td .pick, .groceries td input')].filter((n) => {
+        const c = n.closest('td')!.getBoundingClientRect();
+        const r = n.getBoundingClientRect();
+        return r.width > 0 && (r.right > c.right + 0.5 || r.left < c.left - 0.5);
+      }).length;
+      return [out, document.querySelector('.groceries tbody th')!.getBoundingClientRect().width > 120];
+    });
+    expect(bad).toEqual([0, true]);
+  }
+  await noSideScroll(page);
+  // half used
+  await page.getByRole('tab', { name: 'Changes' }).click();
+  await page.getByRole('searchbox').fill('cher');
+  await page.getByRole('list', { name: 'Found' }).getByRole('button').first().click();
+  await page.getByRole('button', { name: 'Almost finished' }).click();
+  await page.getByRole('button', { name: 'Half full' }).click();
+  await page.getByRole('button', { name: 'Process' }).click();
+  await expect(shop.locator('.n')).toHaveText('1');
+  await shop.click();
+  await expect(page.locator('[data-low="c"]')).toContainText('½ left, minimum 1');
+  await noSideScroll(page);
+  await page.getByRole('button', { name: 'Bought Cherry tomatoes' }).click();
+  await expect(page.getByText('Nothing to buy.')).toBeVisible();
+  await expect.poll(() => gh.groceries().c.qty).toBe(1.5);
 });

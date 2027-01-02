@@ -1,0 +1,145 @@
+// The shopping list: what somebody asked for, and by itself whatever drops below its minimum (Stefan 02/01/2027).
+import { useState } from 'preact/hooks';
+import { PLACES, ask, asked, belowMin, move, packText, show, tidy, toBuy, total } from '../engine/groceries';
+import type { GroceryItem, GroceryPlace, State } from '../engine/types';
+import { deleteGrocery, getState, newId, saveGrocery } from '../store';
+import { Field, Icon, Sheet } from '../ui';
+
+export interface Done {
+  text: string;
+  undo: GroceryItem[];
+}
+/** Save, and remember how it was for Undo. */
+export function saveAll(recs: GroceryItem[], text: string): Done {
+  const was = getState().groceries;
+  const undo = recs.map((r) => was[r.id] || { ...r, del: true });
+  recs.forEach(saveGrocery);
+  return { text, undo };
+}
+export function DoneLine({ done, onClose }: { done: Done | null; onClose: () => void }) {
+  if (!done) return null;
+  return (
+    <div class="ch-done" role="status">
+      <Icon name="check" />
+      <span>{done.text}</span>
+      <button type="button" class="btn small" onClick={() => { done.undo.forEach(saveGrocery); onClose(); }}>
+        Undo
+      </button>
+    </div>
+  );
+}
+
+export function Shopping({ state }: { state: State }) {
+  const [adding, setAdding] = useState(false);
+  const [done, setDone] = useState<Done | null>(null);
+  const wanted = asked(state);
+  const low = belowMin(state);
+  const the = (v: GroceryPlace) => PLACES.find((p) => p.v === v)!.the;
+  return (
+    <div class="changes">
+      <button type="button" class="btn block ch-add" onClick={() => setAdding(true)}>
+        <Icon name="basketPlus" /> Add to shopping list
+      </button>
+      <DoneLine done={done} onClose={() => setDone(null)} />
+      {wanted.length + low.length > 0 ? (
+        <ul class="card tight ch-list shop" aria-label="Shopping list">
+          {wanted.map((x) => (
+            <li key={x.id} data-wanted={x.id}>
+              <div>
+                <b class="many">{show(x.qty)}</b>
+                <span class="n">{x.name}</span>
+                <Bought item={x} onPick={(to) => setDone(saveAll(move(state, x, 'buy', to, x.qty, newId('gr')), `${x.name}: ${show(x.qty)} put in ${the(to)}.`))} />
+                <button type="button" class="iconbtn" aria-label={`Take ${x.name} off the shopping list`} onClick={() => deleteGrocery(x.id)}>
+                  <Icon name="close" />
+                </button>
+              </div>
+            </li>
+          ))}
+          {low.map((x) => {
+            const n = toBuy(x);
+            return (
+              <li key={x.id} data-low={x.id}>
+                <div>
+                  <b class="many">{n}</b>
+                  <span class="n">
+                    {x.name}
+                    <small>{[x.size, packText(n, x.per)].filter(Boolean).join(' · ')}</small>
+                    <small class="why">{total(x) > 0 ? `${show(total(x))} left` : 'Finished'}{x.min ? `, minimum ${show(x.min)}` : ''}</small>
+                  </span>
+                  <button type="button" class="btn small" aria-label={`Bought ${x.name}`} onClick={() => setDone(saveAll([{ ...x, qty: tidy(x.qty + n) }], `${x.name}: ${n} put in ${the(x.place)}.`))}>
+                    Bought
+                  </button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p class="muted ch-none">Nothing to buy.</p>
+      )}
+      {adding && (
+        <AddSheet
+          name=""
+          onClose={() => setAdding(false)}
+          onAdd={(name, qty) => {
+            setDone(saveAll([ask(state, name, qty, newId('gr'))], `${name} is on the shopping list.`));
+            setAdding(false);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Bought: into stock, where it belongs. The Apocalypse Cupboard wants a date, so that goes through its own tab. */
+function Bought({ item, onPick }: { item: GroceryItem; onPick: (to: GroceryPlace) => void }) {
+  return (
+    <span class="btn small pick">
+      Bought <Icon name="chevron" />
+      <select
+        aria-label={`Bought ${item.name}, put in`}
+        value=""
+        onChange={(e) => {
+          const to = e.currentTarget.value as GroceryPlace;
+          e.currentTarget.value = '';
+          if (to) onPick(to);
+        }}
+      >
+        <option value="" disabled hidden>
+          Put in
+        </option>
+        {PLACES.filter((p) => p.v !== 'ac').map((p) => (
+          <option key={p.v} value={p.v}>
+            {p.label}
+          </option>
+        ))}
+      </select>
+    </span>
+  );
+}
+
+export function AddSheet({ name, onAdd, onClose }: { name: string; onAdd: (name: string, qty: number) => void; onClose: () => void }) {
+  const [what, setWhat] = useState(name);
+  const [qty, setQty] = useState(1);
+  return (
+    <Sheet title="Add to shopping list" onClose={onClose}>
+      <Field label="Item">
+        <input class="input" value={what} autoComplete="off" onInput={(e) => setWhat(e.currentTarget.value)} />
+      </Field>
+      <Field group label="How many">
+        <span class="step">
+          <button type="button" aria-label="One less" disabled={qty <= 1} onClick={() => setQty(qty - 1)}>
+            −
+          </button>
+          <b>{qty}</b>
+          <button type="button" aria-label="One more" onClick={() => setQty(qty + 1)}>
+            +
+          </button>
+        </span>
+      </Field>
+      <button class="btn primary block" disabled={!what.trim()} onClick={() => onAdd(what.trim(), qty)}>
+        Add
+      </button>
+    </Sheet>
+  );
+}

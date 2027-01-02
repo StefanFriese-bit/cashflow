@@ -79,12 +79,14 @@ export function move(state: State, x: GroceryItem, from: GroceryPlace, to: Groce
   const frozen = at('freezer');
   const there = at(to);
   let hit: GroceryItem;
+  // the minimum stays with the place it was set for; it goes along only when nothing stays behind
+  const min = to === 'ac' || !src.del ? undefined : x.min;
   if (to === 'freezer' && cold) hit = { ...cold, frozen: tidy((cold.frozen || 0) + n) };
-  else if (there) hit = { ...there, qty: tidy(there.qty + n) };
+  else if (there) hit = { ...there, qty: tidy(there.qty + n), min: there.min ?? min };
   else if (to === 'fridge' && frozen) hit = { ...frozen, place: 'fridge', qty: n, frozen: frozen.qty };
   else {
     const low = to === 'fridge' || to === 'freezer' ? x.low : undefined;
-    hit = { ...x, id: src.del ? x.id : freshId, place: to, qty: n, frozen: undefined, low, bb: to === 'ac' ? bb : x.bb };
+    hit = { ...x, id: src.del ? x.id : freshId, place: to, qty: n, frozen: undefined, low, min, bb: to === 'ac' ? bb : x.bb };
   }
   return hit.id === src.id ? [hit] : [src, hit];
 }
@@ -138,20 +140,25 @@ export function find(state: State, text: string, place?: GroceryPlace): Found[] 
     .map(({ item, place: p }) => ({ item, place: p }));
 }
 
-/** On the grocery list: what somebody asked for, and what has run out (the reserve is only a store, so not that). */
+// ---------------- the shopping list ----------------
+
+/** What somebody asked for. */
 export const asked = (state: State): GroceryItem[] => stock(state, 'buy');
-export const ranOut = (state: State): GroceryItem[] =>
-  live(state.groceries)
-    .filter((x) => x.place !== 'ac' && x.place !== 'buy' && x.qty <= 0 && !x.frozen)
-    .sort(byName);
+/** All there is of it: the fridge's reserve in the freezer counts, nobody needs to buy that. */
+export const total = (x: GroceryItem): number => tidy(x.qty + (x.place === 'fridge' ? x.frozen || 0 : 0));
+/** At the minimum is fine, below it is not. No minimum set: when it is finished. The Apocalypse Cupboard is only a store. */
+export const isShort = (x: GroceryItem): boolean => x.place !== 'ac' && x.place !== 'buy' && (x.min === undefined ? total(x) <= 0 : total(x) < x.min);
+export const belowMin = (state: State): GroceryItem[] => live(state.groceries).filter(isShort).sort(byName);
+/** How many to buy to be back at the minimum: whole ones, in whole packs. */
+export const toBuy = (x: GroceryItem): number => Math.ceil(Math.max(1, (x.min || 0) - total(x)) / pack(x)) * pack(x);
 /** Asked for twice: one line, with both counted. */
 export function ask(state: State, name: string, qty: number, freshId: string): GroceryItem {
   const there = asked(state).find((x) => x.name.trim().toLowerCase() === name.trim().toLowerCase());
   return there ? { ...there, qty: tidy(there.qty + qty) } : { id: freshId, place: 'buy', name: name.trim(), qty, u: 0 };
 }
 
-/** Out or low in the fridge (a quarter left is low), with some in the freezer. */
-export const needsOut = (x: GroceryItem): boolean => x.place === 'fridge' && (x.frozen || 0) > 0 && x.qty <= Math.max(x.low || 0, 0.25);
+/** Out or low in the fridge (a quarter left is low, and so is below its minimum), with some in the freezer. */
+export const needsOut = (x: GroceryItem): boolean => x.place === 'fridge' && (x.frozen || 0) > 0 && (x.qty <= Math.max(x.low || 0, 0.25) || x.qty < (x.min || 0));
 export const takeOut = (state: State): GroceryItem[] => stock(state, 'fridge').filter(needsOut);
 
 /** What is in the reserve and needs using now: inside the two months, or already past its date. */

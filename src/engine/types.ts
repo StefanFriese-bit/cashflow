@@ -218,6 +218,7 @@ export interface GroceryItem extends Rec {
   per?: number; // how many come in one pack, when it is sold in packs: 22 bags
   frozen?: number; // fridge items only: the reserve of the same thing in the freezer
   low?: number; // fridge items only: say "take one out" when the fridge is down to this many (unset = 0, finished)
+  min?: number; // how many there should always be; below it, it goes on the shopping list (unset = when finished)
   bb?: ISODate; // best before
   receipt?: string; // the shop's own name for it, to recognise it on the next receipt
 }

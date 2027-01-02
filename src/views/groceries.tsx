@@ -3,11 +3,12 @@
 // place (it asks how many), and the fridge says when to take one out. Kept apart from the cash flow.
 import { useState } from 'preact/hooks';
 import { short } from '../engine/dates';
-import { ALARM_MONTHS, PLACES, held, leftText, move, needsOut, pack, packText, show, stage, stock, tidy, withHeld, type Stage } from '../engine/groceries';
+import { ALARM_MONTHS, PLACES, belowMin, held, isShort, asked, leftText, move, needsOut, pack, packText, show, stage, stock, tidy, withHeld, type Stage } from '../engine/groceries';
 import type { GroceryItem, GroceryPlace, State } from '../engine/types';
 import { deleteGrocery, newId, saveGrocery } from '../store';
 import { Field, Icon, Seg, Sheet } from '../ui';
 import { Changes } from './changes';
+import { Shopping } from './shopping';
 
 const val = (e: Event) => (e.target as HTMLInputElement).value;
 const BANDS: { v: Stage; label: string }[] = [
@@ -33,20 +34,30 @@ const TABS = PLACES.map((p) => ({
 
 const blank = (place: GroceryPlace): GroceryItem => ({ id: newId('gr'), place, name: '', qty: 1, u: 0 });
 
-type Tab = GroceryPlace | 'changes';
+type Tab = GroceryPlace | 'changes'; // 'buy' = the shopping list
 const CHANGES: { v: Tab; label: string } = { v: 'changes', label: 'Changes' };
 /** The family's page opens on Changes, so there it comes first. */
 export const firstTab = (family?: boolean): Tab => (family ? 'changes' : 'fridge');
 
 export function Groceries({ state, today, section, onTab, family }: { state: State; today: string; section?: string; onTab: (tab: Tab) => void; family?: boolean }) {
   const tab = (section || firstTab(family)) as Tab;
+  const n = asked(state).length + belowMin(state).length;
+  const list = {
+    v: 'buy' as Tab,
+    name: 'Shopping list',
+    label: (
+      <>
+        <Icon name="groceries" /> Shopping list{n > 0 && <b class="n">{n}</b>}
+      </>
+    ),
+  };
   return (
     <div>
       <h1 class="title">Groceries</h1>
       <div class="travel-seg gr-seg gr-tabs">
-        <Seg<Tab> full value={tab === 'changes' ? tab : PLACES.find((p) => p.v === tab)?.v || 'fridge'} options={family ? [CHANGES, ...TABS] : [...TABS, CHANGES]} onChange={onTab} />
+        <Seg<Tab> full value={tab === 'changes' || tab === 'buy' ? tab : PLACES.find((p) => p.v === tab)?.v || 'fridge'} options={family ? [CHANGES, ...TABS, list] : [...TABS, CHANGES, list]} onChange={onTab} />
       </div>
-      {tab === 'changes' ? <Changes state={state} onTab={onTab} /> : <Stock key={tab} state={state} today={today} section={tab} />}
+      {tab === 'changes' ? <Changes state={state} /> : tab === 'buy' ? <Shopping state={state} /> : <Stock key={tab} state={state} today={today} section={tab} />}
     </div>
   );
 }
@@ -112,13 +123,18 @@ function Stock({ state, today, section }: { state: State; today: string; section
           <button aria-label={`One less ${x.name}`} disabled={held(x, at.v) <= 0} onClick={() => less(x)}>
             −
           </button>
-          <b class={held(x, at.v) <= 0 ? 'out' : ''}>{show(held(x, at.v))}</b>
+          <b class={held(x, at.v) <= 0 || isShort(x) ? 'out' : ''}>{show(held(x, at.v))}</b>
           <button aria-label={`One more ${x.name}`} onClick={() => saveGrocery(withHeld(x, at.v, held(x, at.v) + 1))}>
             +
           </button>
         </span>
         {ac && <span class="move-under">{mover(x)}</span>}
       </td>
+      {!ac && (
+        <td class="min">
+          <MinInput item={x} />
+        </td>
+      )}
     </tr>
   );
 
@@ -135,7 +151,8 @@ function Stock({ state, today, section }: { state: State; today: string; section
                 <th scope="col">Item</th>
                 {ac && <th scope="col">Best before</th>}
                 <th scope="col" class="move">Move</th>
-                <th scope="col">In stock</th>
+                <th scope="col" class="qty">In stock</th>
+                {!ac && <th scope="col" class="min">Min</th>}
               </tr>
             </thead>
             {ac ? (
@@ -157,7 +174,7 @@ function Stock({ state, today, section }: { state: State; today: string; section
                 {out.length > 0 && (
                   <tbody data-band="out">
                     <tr class="band soon">
-                      <th colSpan={3} scope="rowgroup">
+                      <th colSpan={4} scope="rowgroup">
                         <b>Take one out of the freezer</b> {out.length}
                       </th>
                     </tr>
@@ -191,11 +208,37 @@ function Stock({ state, today, section }: { state: State; today: string; section
   );
 }
 
+/** How many there should always be. Empty: none set, so it goes on the shopping list when it is finished. */
+function MinInput({ item }: { item: GroceryItem }) {
+  const now = item.min === undefined ? '' : String(item.min);
+  // what is in the box is what is saved: nothing is kept beside it that could run behind the typing
+  const keep = (box: HTMLInputElement) => {
+    const text = box.value.trim();
+    const n = text === '' ? undefined : Number(text.replace(',', '.'));
+    if (n !== undefined && !(n >= 0)) box.value = now;
+    else if (n !== item.min) saveGrocery({ ...item, min: n === undefined ? undefined : tidy(n) });
+  };
+  return (
+    <input
+      key={now}
+      class="input"
+      inputMode="decimal"
+      aria-label={`Minimum ${item.name}`}
+      placeholder="–"
+      defaultValue={now}
+      onFocus={(e) => e.currentTarget.select()}
+      onBlur={(e) => keep(e.currentTarget)}
+      onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+    />
+  );
+}
+
 /** The list of the other places, opened by the phone or the Mac itself. */
 function MoveTo({ item, at, disabled, onPick }: { item: GroceryItem; at: GroceryPlace; disabled: boolean; onPick: (to: GroceryPlace) => void }) {
   return (
     <span class={`btn small pick ${disabled ? 'off' : ''}`}>
-      Move to <Icon name="chevron" />
+      <span class="txt">Move to</span> <Icon name="chevron" class="txt" />
+      <Icon name="swap" class="brief" />
       <select
         aria-label={`Move ${item.name} to`}
         disabled={disabled}

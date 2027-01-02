@@ -2370,7 +2370,7 @@ table.groceries td.bb {
 table.groceries td.bb small {
   color: inherit;
 }
-table.groceries thead th:last-child,
+table.groceries thead th.qty,
 table.groceries td.qty {
   width: 110px;
   padding-left: 4px;
@@ -2467,11 +2467,33 @@ table.groceries.dated tr.band th {
 }
 
 /* ---------- Changes: what was used, in three taps (Stefan 02/01/2027) ---------- */
-@media (max-width: 560px) {
-  /* six tabs: two rows of three */
+/* seven tabs: in one row on a wide screen, two rows of four places on a phone, the shopping list taking two */
+.travel-seg.gr-tabs {
+  max-width: 760px;
+}
+.gr-tabs .seg svg {
+  width: 16px;
+  height: 16px;
+  vertical-align: -3px;
+}
+.gr-tabs .seg .n {
+  display: inline-block;
+  min-width: 18px;
+  margin-left: 5px;
+  padding: 1px 5px;
+  border-radius: 9px;
+  background: var(--bad);
+  color: #fff;
+  font-size: 11.5px;
+  text-align: center;
+}
+@media (max-width: 760px) {
   .gr-tabs .seg {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .gr-tabs .seg button:last-child {
+    grid-column: span 2;
   }
 }
 .changes {
@@ -2636,4 +2658,55 @@ table.groceries.dated tr.band th {
 }
 .ch-sync {
   margin: 18px 0 0;
+}
+.ch-list .many {
+  flex: none;
+  min-width: 26px;
+  text-align: center;
+}
+.changes .n small.why {
+  color: var(--bad);
+}
+.shop {
+  margin-top: 10px;
+}
+/* the minimum: its own narrow column; on a phone Move shrinks to its arrows to make room for it */
+table.groceries thead th.min,
+table.groceries td.min {
+  width: 58px;
+  padding-left: 4px;
+  padding-right: 4px;
+  text-align: center;
+}
+table.groceries td.min .input {
+  padding: 6px 2px;
+  font-size: 16px;
+  text-align: center;
+}
+.pick svg.brief {
+  display: none;
+}
+@media (max-width: 700px) {
+  table.groceries:not(.dated) thead th.move {
+    width: 46px;
+  }
+  table.groceries:not(.dated) .pick .txt {
+    display: none;
+  }
+  table.groceries:not(.dated) .pick svg.brief {
+    display: block;
+  }
+  table.groceries:not(.dated) td.move .btn {
+    padding-left: 4px;
+    padding-right: 4px;
+    white-space: normal;
+  }
+  table.groceries:not(.dated) .pick {
+    width: 36px;
+    justify-content: center;
+  }
+  table.groceries thead th.min,
+  table.groceries td.min {
+    width: 48px;
+  }
 }
