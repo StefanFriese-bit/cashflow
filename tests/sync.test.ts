@@ -175,3 +175,15 @@ describe('a phone put away in the middle of fetching', () => {
     }
   });
 });
+
+test("a family copy that cannot be read never keeps the plan itself from being fetched", async () => {
+  const store = await import('../src/store');
+  store.__resetForTests();
+  localStorage.setItem('cashflow-conn', JSON.stringify({ owner: 'o', repo: 'cashflow-data', token: 't' }));
+  const gh = fakeGitHub();
+  gh.put('data.json', JSON.stringify(fixture(5)));
+  const f = ((u: any, o: any) => (String(u).includes('cashflow-groceries') ? Promise.resolve(new Response(JSON.stringify({ content: '', sha: 'x' }))) : gh.fetcher(u, o))) as typeof fetch;
+  await store.syncNow(f);
+  expect(store.getState().items.rent.amount).toBe(1200);
+  expect(store.syncStatus().kind).toBe('ok');
+});

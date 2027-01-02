@@ -328,9 +328,10 @@ async function syncOnce(fetcher: typeof fetch) {
           await syncGroceries({ ...conn, repo: GROCERY_REPO }, fetcher);
           familyStore = 'yes';
         } catch (e) {
-          // the plan itself is saved all the same; only a key that cannot see the store stops the trying
-          if (!(e instanceof SyncError)) throw e;
-          if ([401, 403, 404].includes(e.status)) familyStore = 'no';
+          // the plan itself is fetched and saved all the same, whatever is wrong with the family's copy; only a key that cannot see the store stops the trying
+          // without a connection the plan cannot be reached either: try again later instead of waiting twice
+          if (e instanceof TypeError || (e as Error)?.name === 'AbortError') throw e;
+          if (e instanceof SyncError && [401, 403, 404].includes(e.status)) familyStore = 'no';
         }
       };
       await shared();
