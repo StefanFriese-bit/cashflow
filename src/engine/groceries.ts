@@ -43,6 +43,25 @@ export const tidy = (n: number) => Math.round(n * 100) / 100;
 /** One pack of it, in single things. */
 export const pack = (x: Pick<GroceryItem, 'per'>): number => (x.per && x.per > 1 ? x.per : 1);
 
+export type Count = 'units' | 'packs';
+/** What a line's numbers count. Not chosen: single things where the pack size is known, else one is one pack (a bag, a jar). */
+export const counted = (x: Pick<GroceryItem, 'per' | 'count'>): Count => x.count || (pack(x) > 1 ? 'units' : 'packs');
+/** How many kept ones make one shown one. */
+export const factor = (x: Pick<GroceryItem, 'per' | 'count'>): number => (counted(x) === 'packs' ? pack(x) : 1);
+/** A number of it as its line shows it: 18 of 12 in a pack, counted in packs, is 1½. */
+export const amount = (x: Pick<GroceryItem, 'per' | 'count'>, n: number): string => show(n / factor(x));
+/** The same with the word, where there is a choice: "1½ packs", "18 units", and just "2" for what nobody said. */
+export function amountOf(x: Pick<GroceryItem, 'per' | 'count'>, n: number): string {
+  if (!x.count && pack(x) === 1) return show(n);
+  const a = amount(x, n);
+  return `${a} ${n / factor(x) > 0 && n / factor(x) <= 1 ? counted(x).slice(0, -1) : counted(x)}`;
+}
+/** So far one meant one pack; now that the pack size is known, everything on the line turns into single things. */
+export function inUnits(x: GroceryItem, per: number): GroceryItem {
+  const up = (n?: number) => (n === undefined ? undefined : tidy(n * per));
+  return { ...x, per, count: 'units', qty: tidy(x.qty * per), frozen: up(x.frozen), min: up(x.min), low: up(x.low) };
+}
+
 /** 110 bags of 22 = "5 packs of 22"; 91 = "4 packs of 22 + 3". Less than a pack, or not sold in packs: nothing, or "packs of 22". */
 export function packText(n: number, per?: number): string {
   if (!per || per <= 1) return '';

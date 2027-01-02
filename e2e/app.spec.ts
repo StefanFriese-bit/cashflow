@@ -21,7 +21,7 @@ async function open(page: Page, when: string, hash = '#/today', extra: Record<st
     await page.locator('main h1').first().waitFor();
     await page.waitForTimeout(300);
     const pop = page.getByRole('alertdialog', { name: 'Payments due soon' });
-    if (await pop.isVisible().catch(() => false)) await pop.getByRole('button', { name: 'OK' }).click();
+    await page.addLocatorHandler(pop, () => pop.getByRole('button', { name: 'OK' }).click()); // whenever it comes up, on a slow machine too
   }
 }
 
@@ -292,7 +292,7 @@ test('groceries: three lists, the two-month alarm, use one up, add two in a row'
   await open(page, '2027-01-01T09:00:00Z', '#/today', {}, withGroceries());
   await expect(page).toHaveTitle('LifeLine');
   const pop = page.getByRole('alertdialog', { name: 'Payments due soon' });
-  if (await pop.isVisible().catch(() => false)) await pop.getByRole('button', { name: 'OK' }).click();
+  await page.addLocatorHandler(pop, () => pop.getByRole('button', { name: 'OK' }).click()); // whenever it comes up, on a slow machine too
   const cash = () => page.evaluate(() => {
     const s = JSON.parse(localStorage.getItem('cashflow-state-v1')!);
     return JSON.stringify([s.items, s.overrides, s.balances, s.goals, s.savings, s.trips, s.settings]);
@@ -377,7 +377,7 @@ test('groceries: butter to the freezer and back, and the word to take one out', 
   };
   await open(page, '2027-01-02T09:00:00Z', '#/groceries', {}, s);
   const pop = page.getByRole('alertdialog', { name: 'Payments due soon' });
-  if (await pop.isVisible().catch(() => false)) await pop.getByRole('button', { name: 'OK' }).click();
+  await page.addLocatorHandler(pop, () => pop.getByRole('button', { name: 'OK' }).click()); // whenever it comes up, on a slow machine too
   const menu = page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /Groceries/ });
   const count = (id: string) => page.locator(`[data-grocery="${id}"] .step b`);
   const butter = page.locator('[data-grocery="b"]');
@@ -474,7 +474,7 @@ test('groceries: single things counted, moved in whole packs', async ({ page }) 
   };
   await open(page, '2027-01-02T09:00:00Z', '#/groceries', {}, s);
   const pop = page.getByRole('alertdialog', { name: 'Payments due soon' });
-  if (await pop.isVisible().catch(() => false)) await pop.getByRole('button', { name: 'OK' }).click();
+  await page.addLocatorHandler(pop, () => pop.getByRole('button', { name: 'OK' }).click()); // whenever it comes up, on a slow machine too
   const row = (id: string) => page.locator(`[data-grocery="${id}"]`);
   await expect(row('s')).toContainText('3 packs of 8');
   await row('s').getByLabel(/^Move Veg/).selectOption('freezer');
@@ -486,7 +486,7 @@ test('groceries: single things counted, moved in whole packs', async ({ page }) 
   await ask.getByLabel('Or another number').fill('3');
   await ask.getByRole('button', { name: 'Move', exact: true }).click();
   await expect(row('s')).toContainText('2 packs of 8 + 5');
-  await expect(row('s')).toContainText('3 in the freezer');
+  await expect(row('s')).toContainText('3 units in the freezer');
   await row('s').getByLabel(/^Move Veg/).selectOption('freezer');
   await ask.getByRole('button', { name: 'Move 16' }).click();
   await expect(row('s').locator('.step b')).toHaveText('5');
@@ -517,7 +517,7 @@ test('groceries: from the pantry to the Apocalypse Cupboard with a date, and bac
   };
   await open(page, '2027-01-02T09:00:00Z', '#/groceries?s=pantry', {}, s);
   const pop = page.getByRole('alertdialog', { name: 'Payments due soon' });
-  if (await pop.isVisible().catch(() => false)) await pop.getByRole('button', { name: 'OK' }).click();
+  await page.addLocatorHandler(pop, () => pop.getByRole('button', { name: 'OK' }).click()); // whenever it comes up, on a slow machine too
   const menu = page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /Groceries/ });
   const list = page.locator('.gr-card');
   const ask = page.getByRole('dialog').filter({ hasText: 'Move to the Apocalypse Cupboard' });

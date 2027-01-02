@@ -1,7 +1,7 @@
 // Changes: say in three taps what was used. Type or tap a place, pick the thing, Finished or Almost finished, Process.
 // Something not in the system goes on the shopping list. The family's link opens here (Stefan 02/01/2027).
 import { useState } from 'preact/hooks';
-import { PLACES, ask, find, finish, held, isShort, move, opened, pack, show, used, type Found } from '../engine/groceries';
+import { PLACES, amount, amountOf, ask, factor, find, finish, held, isShort, move, opened, pack, tidy, used, type Found } from '../engine/groceries';
 import type { GroceryItem, GroceryPlace, State } from '../engine/types';
 import { newId } from '../store';
 import { Icon } from '../ui';
@@ -67,9 +67,9 @@ export function Changes({ state }: { state: State }) {
                     <Icon name={f.place} />
                     <span class="n">
                       {f.item.name}
-                      <small>{[f.item.size, PLACES.find((p) => p.v === f.place)!.label].filter(Boolean).join(' · ')}</small>
+                      <small>{[f.item.size, f.item.per || f.item.count ? amountOf(f.item, held(f.item, f.place)) : '', PLACES.find((p) => p.v === f.place)!.label].filter(Boolean).join(' · ')}</small>
                     </span>
-                    <b class={held(f.item, f.place) <= 0 ? 'out' : ''}>{show(held(f.item, f.place))}</b>
+                    <b class={held(f.item, f.place) <= 0 ? 'out' : ''}>{amount(f.item, held(f.item, f.place))}</b>
                   </button>
                 </li>
               ))}
@@ -102,14 +102,15 @@ function Used({ state, item, place, onBack, onProcess }: { state: State; item: G
   const [kind, setKind] = useState<Kind | null>(null);
   const [many, setMany] = useState(1);
   const [left, setLeft] = useState<number | null>(null);
-  const max = Math.ceil(here);
-  const n = kind === 'almost' ? (left === null ? null : opened(here, left, item.per)) : kind ? finish(here, many) : null;
+  const f = factor(item); // one tap on + is one unit, or one pack
+  const max = Math.ceil(here / f);
+  const n = kind === 'almost' ? (left === null ? null : opened(here, left, item.per)) : kind ? tidy(finish(tidy(here / f), many) * f) : null;
   const go = () => {
     if (n === null || !kind) return;
-    if (kind === 'fridge') return onProcess(move(state, item, 'freezer', 'fridge', Math.min(many, here), newId('gr')), `${item.name}: ${show(Math.min(many, here))} put in the fridge.`);
+    if (kind === 'fridge') return onProcess(move(state, item, 'freezer', 'fridge', Math.min(many * f, here), newId('gr')), `${item.name}: ${amountOf(item, Math.min(many * f, here))} put in the fridge.`);
     const what = kind === 'finished' ? `${many > 1 ? `${many} ` : ''}finished` : left === 0.5 ? 'half full' : 'a quarter left';
     const now = used(item, place, n);
-    onProcess([now], `${item.name}: ${what}. ${n ? show(n) : 'None'} left in ${the(place)}.${!now.del && isShort(now) ? ' It is on the shopping list.' : ''}`);
+    onProcess([now], `${item.name}: ${what}. ${n ? amountOf(item, n) : 'None'} left in ${the(place)}.${!now.del && isShort(now) ? ' It is on the shopping list.' : ''}`);
   };
   const choice = (k: Kind, label: string, off = false) => (
     <button type="button" class={`btn ${kind === k ? 'primary' : ''}`} aria-pressed={kind === k} disabled={off} onClick={() => { setKind(k); setMany(1); }}>
@@ -122,7 +123,7 @@ function Used({ state, item, place, onBack, onProcess }: { state: State; item: G
         <Icon name={place} />
         <span class="n">
           <b>{item.name}</b>
-          <small>{[item.size, `${show(here)} in ${the(place)}`].filter(Boolean).join(' · ')}</small>
+          <small>{[item.size, `${amountOf(item, here)} in ${the(place)}`].filter(Boolean).join(' · ')}</small>
         </span>
         <button type="button" class="iconbtn" aria-label="Back to the search" onClick={onBack}>
           <Icon name="close" />
@@ -153,19 +154,19 @@ function Used({ state, item, place, onBack, onProcess }: { state: State; item: G
               +
             </button>
           </span>
-          {per > 1 && per < max && (
+          {f === 1 && per > 1 && per < max && (
             <button type="button" class="btn small" onClick={() => setMany(per)}>
               Pack of {per}
             </button>
           )}
           <button type="button" class="btn small" onClick={() => setMany(max)}>
-            All {show(here)}
+            All {amount(item, here)}
           </button>
         </div>
       )}
       {n !== null && (
         <p class="ch-after">
-          Leaves <b>{n ? show(n) : 'none'}</b> in {the(place)}.
+          Leaves <b>{n ? amountOf(item, n) : 'none'}</b> in {the(place)}.
         </p>
       )}
       <button type="button" class="btn good block" disabled={n === null} onClick={go}>

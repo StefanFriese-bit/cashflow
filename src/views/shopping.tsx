@@ -1,6 +1,6 @@
 // The shopping list: what somebody asked for, and by itself whatever drops below its minimum (Stefan 02/01/2027).
 import { useState } from 'preact/hooks';
-import { PLACES, ask, asked, belowMin, move, packText, show, tidy, toBuy, total } from '../engine/groceries';
+import { PLACES, amount, amountOf, counted, pack, ask, asked, belowMin, move, packText, show, tidy, toBuy, total } from '../engine/groceries';
 import type { GroceryItem, GroceryPlace, State } from '../engine/types';
 import { deleteGrocery, getState, newId, saveGrocery } from '../store';
 import { Field, Icon, Sheet } from '../ui';
@@ -60,13 +60,13 @@ export function Shopping({ state }: { state: State }) {
             return (
               <li key={x.id} data-low={x.id}>
                 <div>
-                  <b class="many">{n}</b>
+                  <b class="many">{amount(x, n)}</b>
                   <span class="n">
                     {x.name}
-                    <small>{[x.size, packText(n, x.per)].filter(Boolean).join(' · ')}</small>
-                    <small class="why">{total(x) > 0 ? `${show(total(x))} left` : 'Finished'}{x.min ? `, minimum ${show(x.min)}` : ''}</small>
+                    <small>{[x.size, pack(x) === 1 ? '' : counted(x) === 'packs' ? `pack${n > pack(x) ? 's' : ''} of ${pack(x)}` : packText(n, x.per)].filter(Boolean).join(' · ')}</small>
+                    <small class="why">{total(x) > 0 ? `${amountOf(x, total(x))} left` : 'Finished'}{x.min ? `, minimum ${amountOf(x, x.min)}` : ''}</small>
                   </span>
-                  <button type="button" class="btn small" aria-label={`Bought ${x.name}`} onClick={() => setDone(saveAll([{ ...x, qty: tidy(x.qty + n) }], `${x.name}: ${n} put in ${the(x.place)}.`))}>
+                  <button type="button" class="btn small" aria-label={`Bought ${x.name}`} onClick={() => setDone(saveAll([{ ...x, qty: tidy(x.qty + n) }], `${x.name}: ${amountOf(x, n)} put in ${the(x.place)}.`))}>
                     Bought
                   </button>
                 </div>

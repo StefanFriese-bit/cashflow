@@ -216,6 +216,7 @@ export interface GroceryItem extends Rec {
   size?: string; // as on the pack, e.g. "400 g tin"
   qty: number; // how many in its place: single things (bags, batteries, eggs), never packs of them; 1.5 = one and a half-full one
   per?: number; // how many come in one pack, when it is sold in packs: 22 bags
+  count?: 'units' | 'packs'; // how its numbers are shown and typed; with `per` known they are always kept in single things
   frozen?: number; // fridge items only: the reserve of the same thing in the freezer
   low?: number; // fridge items only: say "take one out" when the fridge is down to this many (unset = 0, finished)
   cat?: string; // its category, when chosen by hand (unset = guessed from the name)

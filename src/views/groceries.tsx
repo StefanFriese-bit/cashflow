@@ -4,12 +4,13 @@
 import { useState } from 'preact/hooks';
 import { short } from '../engine/dates';
 import { catOf, categories } from '../engine/categories';
-import { ALARM_MONTHS, PLACES, belowMin, held, isShort, asked, leftText, move, needsOut, pack, packText, show, stage, stock, tidy, withHeld, type Stage } from '../engine/groceries';
+import { ALARM_MONTHS, PLACES, amount, amountOf, counted, factor, type Count, belowMin, held, isShort, asked, leftText, move, needsOut, pack, packText, show, stage, stock, tidy, withHeld, type Stage } from '../engine/groceries';
 import type { GroceryItem, GroceryPlace, State } from '../engine/types';
 import { deleteGrocery, newId, saveGrocery } from '../store';
 import { Field, Icon, Seg, Sheet } from '../ui';
 import { CatPick, CategoriesSheet, byCategory } from './categories';
 import { Changes } from './changes';
+import { CountSheet, CountSwitch } from './count';
 import { Shopping } from './shopping';
 
 const val = (e: Event) => (e.target as HTMLInputElement).value;
@@ -68,6 +69,7 @@ function Stock({ state, today, section }: { state: State; today: string; section
   const at = PLACES.find((p) => p.v === section) || PLACES[0];
   const [open, setOpen] = useState<GroceryItem | null>(null);
   const [moving, setMoving] = useState<{ id: string; to: GroceryPlace } | null>(null);
+  const [count, setCount] = useState<{ id: string; to: Count } | null>(null);
   const [catsOpen, setCatsOpen] = useState(false);
   const list = stock(state, at.v);
   const cats = categories(state);
@@ -77,7 +79,7 @@ function Stock({ state, today, section }: { state: State; today: string; section
   const out = fridge ? list.filter(needsOut) : [];
 
   const less = (x: GroceryItem) => {
-    const qty = Math.max(0, held(x, at.v) - 1);
+    const qty = Math.max(0, tidy(held(x, at.v) - factor(x)));
     if (ac && qty === 0) {
       // the last one of the reserve is used: the line goes, and its alarm with it
       if (confirm(`Last one used? This takes ${x.name} off the list.`)) deleteGrocery(x.id);
@@ -96,7 +98,7 @@ function Stock({ state, today, section }: { state: State; today: string; section
       <MoveTo item={x} at={at.v} disabled={held(x, at.v) <= 0} onPick={(to) => pick(x, to)} />
     );
   /** The same thing in the other cold place, said under its name. */
-  const other = (x: GroceryItem) => (x.place !== 'fridge' ? '' : fridge ? (x.frozen ? `${show(x.frozen)} in the freezer` : '') : `${show(x.qty)} in the fridge`);
+  const other = (x: GroceryItem) => (x.place !== 'fridge' ? '' : fridge ? (x.frozen ? `${amountOf(x, x.frozen)} in the freezer` : '') : `${amountOf(x, x.qty)} in the fridge`);
   const row = (x: GroceryItem) => (
     <tr key={x.id} data-grocery={x.id}>
       <th scope="row">
@@ -104,7 +106,7 @@ function Stock({ state, today, section }: { state: State; today: string; section
           <span>
             {x.name}
             {x.size && <small>{x.size}</small>}
-            {packText(held(x, at.v), x.per) && <small>{packText(held(x, at.v), x.per)}</small>}
+            {pack(x) > 1 && <small>{counted(x) === 'packs' ? `${pack(x)} in a pack` : packText(held(x, at.v), x.per)}</small>}
             {coldPlace && other(x) && <small>{other(x)}</small>}
           </span>
         </button>
@@ -137,11 +139,12 @@ function Stock({ state, today, section }: { state: State; today: string; section
           <button aria-label={`One less ${x.name}`} disabled={held(x, at.v) <= 0} onClick={() => less(x)}>
             −
           </button>
-          <b class={held(x, at.v) <= 0 || isShort(x) ? 'out' : ''}>{show(held(x, at.v))}</b>
-          <button aria-label={`One more ${x.name}`} onClick={() => saveGrocery(withHeld(x, at.v, held(x, at.v) + 1))}>
+          <b class={held(x, at.v) <= 0 || isShort(x) ? 'out' : ''}>{amount(x, held(x, at.v))}</b>
+          <button aria-label={`One more ${x.name}`} onClick={() => saveGrocery(withHeld(x, at.v, held(x, at.v) + factor(x)))}>
             +
           </button>
         </span>
+        <CountSwitch item={x} onAsk={(to) => setCount({ id: x.id, to })} />
         {ac && <span class="move-under">{mover(x)}</span>}
       </td>
       {!ac && (
@@ -232,6 +235,7 @@ function Stock({ state, today, section }: { state: State; today: string; section
           onClose={() => setMoving(null)}
         />
       )}
+      {count && state.groceries[count.id] && <CountSheet item={state.groceries[count.id]} to={count.to} onClose={() => setCount(null)} />}
       {catsOpen && <CategoriesSheet state={state} onClose={() => setCatsOpen(false)} />}
       {open && <GroceryEditor key={open.id} state={state} item={open} onClose={() => setOpen(null)} onNext={(place) => setOpen(blank(place))} />}
     </div>
@@ -240,13 +244,13 @@ function Stock({ state, today, section }: { state: State; today: string; section
 
 /** How many there should always be. Empty: none set, so it goes on the shopping list when it is finished. */
 function MinInput({ item }: { item: GroceryItem }) {
-  const now = item.min === undefined ? '' : String(item.min);
+  const now = item.min === undefined ? '' : String(tidy(item.min / factor(item)));
   // what is in the box is what is saved: nothing is kept beside it that could run behind the typing
   const keep = (box: HTMLInputElement) => {
     const text = box.value.trim();
     const n = text === '' ? undefined : Number(text.replace(',', '.'));
     if (n !== undefined && !(n >= 0)) box.value = now;
-    else if (n !== item.min) saveGrocery({ ...item, min: n === undefined ? undefined : tidy(n) });
+    else if (text !== now) saveGrocery({ ...item, min: n === undefined ? undefined : tidy(n * factor(item)) });
   };
   return (
     <input
@@ -300,12 +304,13 @@ function MoveSheet({ item, here, from, to, onMove, onClose }: { item: GroceryIte
   const the = (v: GroceryPlace) => PLACES.find((p) => p.v === v)!.the;
   const per = here > pack(item) ? pack(item) : 1;
   const some = Array.from({ length: Math.max(0, Math.min(per > 1 ? 7 : 11, Math.ceil(here / per) - 1)) }, (_, i) => i + 1);
-  const n = Number(other.replace(',', '.'));
+  const f = factor(item);
+  const n = tidy(Number(other.replace(',', '.')) * f);
   const go = (many: number) => onMove(many, bb || undefined);
   return (
     <Sheet title={`Move to ${the(to)}`} onClose={onClose}>
       <p class="move-ask">
-        <b>{item.name}</b>: {show(here)} in {the(from)}.{here > 1 && ' How many move?'}
+        <b>{item.name}</b>: {amountOf(item, here)} in {the(from)}.{here > 1 && ' How many move?'}
       </p>
       {to === 'ac' && (
         <Field label="Best before" hint={bb ? undefined : 'No date filled in yet. Without one there is no alarm.'}>
@@ -322,14 +327,14 @@ function MoveSheet({ item, here, from, to, onMove, onClose }: { item: GroceryIte
         </div>
       )}
       <button class="btn primary block" onClick={() => go(here)}>
-        {here > 1 ? `All ${show(here)}` : 'Move it'}
+        {here > 1 ? `All ${f > 1 ? amountOf(item, here) : show(here)}` : 'Move it'}
       </button>
       {(per > 1 || here > 12) && (
         <div class="move-other">
-          <Field label="Or another number">
+          <Field label="Or another number" hint={f > 1 ? 'In packs, as on the line.' : undefined}>
             <input class="input" inputMode="decimal" value={other} onInput={(e) => setOther(val(e))} />
           </Field>
-          <button class="btn" disabled={!(n > 0 && n <= here)} onClick={() => go(tidy(n))}>
+          <button class="btn" disabled={!(n > 0 && n <= here)} onClick={() => go(n)}>
             Move
           </button>
         </div>
@@ -355,6 +360,7 @@ function GroceryEditor({ state, item, onClose, onNext }: { state: State; item: G
       name: d.name.trim(),
       size: d.size?.trim() || undefined,
       qty: tidy(n),
+      min: d.min === undefined ? undefined : counted(item) === 'packs' ? tidy((d.min / pack(item)) * pack(d)) : d.min,
       frozen: f === undefined ? undefined : tidy(f),
       low: cold ? d.low || undefined : undefined,
       bb: d.bb || undefined,
@@ -397,7 +403,7 @@ function GroceryEditor({ state, item, onClose, onNext }: { state: State; item: G
       <Field label="Units in one pack (optional)" hint="Bags, batteries, eggs: then the numbers below are single ones.">
         <input class="input" inputMode="numeric" value={d.per ? String(d.per) : ''} onInput={(e) => setD({ ...d, per: Math.floor(Number(val(e))) || undefined })} />
       </Field>
-      <Field label={cold ? 'In the fridge' : 'How many'} hint={Number.isFinite(n) ? packText(n, d.per) : undefined}>
+      <Field label={`${cold ? 'In the fridge' : 'How many'}${pack(d) > 1 ? ', in units' : ''}`} hint={Number.isFinite(n) ? packText(n, d.per) : undefined}>
         <input class="input" inputMode="decimal" value={qty} onInput={(e) => setQty(val(e))} />
       </Field>
       {cold && (
@@ -414,6 +420,7 @@ function GroceryEditor({ state, item, onClose, onNext }: { state: State; item: G
               { v: '0', label: 'None left' },
               { v: '1', label: '1 left' },
               { v: '2', label: '2 left' },
+              ...(d.low && d.low > 2 ? [{ v: String(d.low), label: `${d.low} left` }] : []),
             ]}
             onChange={(v) => setD({ ...d, low: Number(v) || undefined })}
           />

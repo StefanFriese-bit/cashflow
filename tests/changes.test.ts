@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { ask, asked, find, finish, belowMin, move, needsOut, opened, show, toBuy, used } from '../src/engine/groceries';
+import { amount, amountOf, counted, inUnits, ask, asked, find, finish, belowMin, move, needsOut, opened, show, toBuy, used } from '../src/engine/groceries';
 import { emptyState, type GroceryItem, type State } from '../src/engine/types';
 import { familyUrl, keyFrom } from '../src/link';
 
@@ -81,5 +81,20 @@ describe('the minimum', () => {
     expect(move(s, x, 'pantry', 'household', 1, 'n').map((y) => y.min)).toEqual([2, undefined]);
     expect(move(s, x, 'pantry', 'household', 4, 'n')[0]).toMatchObject({ place: 'household', min: 2 });
     expect(move(s, x, 'pantry', 'ac', 4, 'n')[0].min).toBeUndefined();
+  });
+});
+
+describe('units or packs', () => {
+  const eggs = { id: 'e', place: 'fridge', name: 'Eggs', qty: 18, per: 12, min: 12, u: 1 } as GroceryItem;
+  test('the same eggs, counted either way; what is kept does not change', () => {
+    expect([counted(eggs), amount(eggs, 18), amountOf(eggs, 18)]).toEqual(['units', '18', '18 units']);
+    const p = { ...eggs, count: 'packs' as const };
+    expect([amount(p, p.qty), amount(p, p.min!), amountOf(p, 12), amountOf(p, 18), amountOf(p, 0)]).toEqual(['1½', '1', '1 pack', '1½ packs', '0 packs']);
+    expect([belowMin(plan(eggs)).length, belowMin(plan(p)).length, toBuy({ ...p, qty: 6 })]).toEqual([0, 0, 12]);
+  });
+  test('a pack size filled in later: two packs of three are six, and the minimum and the freezer go along', () => {
+    const x = { id: 'c', place: 'fridge', name: 'Courgettes', qty: 2, frozen: 1, min: 1, u: 1 } as GroceryItem;
+    expect([counted(x), amountOf(x, 2)]).toEqual(['packs', '2']);
+    expect(inUnits(x, 3)).toMatchObject({ qty: 6, frozen: 3, min: 3, per: 3, count: 'units' });
   });
 });
