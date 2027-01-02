@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { amount, amountOf, counted, inUnits, ask, asked, find, finish, belowMin, move, needsOut, opened, show, toBuy, used } from '../src/engine/groceries';
+import { amount, amountOf, counted, inUnits, ask, asked, find, finish, belowMin, bought, fillUp, groceryNotice, isShort, move, needsFill, needsOut, opened, refillOf, reserve, show, takeOne, takeOut, toBuy, used, weigh, why } from '../src/engine/groceries';
 import { emptyState, type GroceryItem, type State } from '../src/engine/types';
 import { familyUrl, keyFrom } from '../src/link';
 
@@ -49,7 +49,7 @@ describe('shopping list', () => {
     expect(ask(s, ' batteries ', 1, 'new')).toMatchObject({ id: 'b', qty: 3 });
     expect(ask(s, 'Foil', 1, 'new')).toMatchObject({ id: 'new', place: 'buy', qty: 1 });
     expect(asked(s).map((x) => x.id)).toEqual(['b']);
-    expect(belowMin(s).map((x) => x.id)).toEqual(['m']);
+    expect(belowMin(s).map((x) => x.id)).toEqual(['f', 'm']); // f: the last one in the freezer is needed now
   });
 });
 
@@ -67,12 +67,15 @@ describe('the minimum', () => {
   test('none set: only when finished; 0: never; the freezer’s reserve counts; the reserve cupboard never', () => {
     expect([t({ qty: 0.25 }), t({ qty: 0 }), t({ qty: 0, min: 0 }), t({ qty: 0.5, min: 1, frozen: 1 }), t({ qty: 0, min: 2, frozen: 1 }), t({ qty: 1, min: 2, place: 'ac' })]).toEqual([0, 1, 0, 0, 1, 0]);
   });
-  test('below the minimum with some in the freezer: take one out', () => {
-    const x = { id: 'm', place: 'fridge', name: 'Milk', qty: 0.5, frozen: 1, min: 1, u: 1 } as GroceryItem;
-    expect([needsOut(x), needsOut({ ...x, qty: 1 }), needsOut({ ...x, min: undefined })]).toEqual([true, false, false]);
+  test('less than half left in the fridge with some in the freezer: take one out, whatever the minimum is', () => {
+    const x = { id: 'm', place: 'fridge', name: 'Milk', qty: 0.4, frozen: 1, min: 1, u: 1 } as GroceryItem;
+    expect([needsOut(x), needsOut({ ...x, qty: 0.5 }), needsOut({ ...x, min: 3 }), needsOut({ ...x, qty: 3, per: 8 }), needsOut({ ...x, qty: 4, per: 8 })]).toEqual([true, false, true, true, false]);
   });
   test('how many to buy: whole ones, whole packs', () => {
-    const b = (x: Partial<GroceryItem>) => toBuy({ id: 'a', place: 'fridge', name: '', qty: 0, u: 1, ...x });
+    const b = (x: Partial<GroceryItem>) => {
+      const s = plan({ id: 'a', place: 'fridge', name: 'A', qty: 0, ...x });
+      return toBuy(s, s.groceries.a);
+    };
     expect([b({}), b({ qty: 0.5, min: 1 }), b({ qty: 0.5, min: 3 }), b({ qty: 4, min: 6, per: 12 }), b({ min: 24, per: 12 })]).toEqual([1, 1, 3, 12, 24]);
   });
   test('moving some leaves the minimum where it was; moving all takes it along, but not into the reserve', () => {
@@ -90,11 +93,93 @@ describe('units or packs', () => {
     expect([counted(eggs), amount(eggs, 18), amountOf(eggs, 18)]).toEqual(['units', '18', '18 units']);
     const p = { ...eggs, count: 'packs' as const };
     expect([amount(p, p.qty), amount(p, p.min!), amountOf(p, 12), amountOf(p, 18), amountOf(p, 0)]).toEqual(['1½', '1', '1 pack', '1½ packs', '0 packs']);
-    expect([belowMin(plan(eggs)).length, belowMin(plan(p)).length, toBuy({ ...p, qty: 6 })]).toEqual([0, 0, 12]);
+    expect([belowMin(plan(eggs)).length, belowMin(plan(p)).length, toBuy(plan({ ...p, qty: 6 }), { ...p, qty: 6 })]).toEqual([0, 0, 12]);
   });
   test('a pack size filled in later: two packs of three are six, and the minimum and the freezer go along', () => {
     const x = { id: 'c', place: 'fridge', name: 'Courgettes', qty: 2, frozen: 1, min: 1, u: 1 } as GroceryItem;
     expect([counted(x), amountOf(x, 2)]).toEqual(['packs', '2']);
     expect(inUnits(x, 3)).toMatchObject({ qty: 6, frozen: 3, min: 3, per: 3, count: 'units' });
+  });
+});
+
+describe('a reserve in the freezer', () => {
+  const state = (x: Partial<GroceryItem>, ...more: Partial<GroceryItem>[]) => plan({ id: 'm', place: 'fridge', name: 'Milk', size: '1 pint', min: 1, ...x }, ...more);
+  const list = (s: ReturnType<typeof plan>) => belowMin(s).map((x) => [x.name, toBuy(s, x), why(s, x)]);
+  const put = (s: ReturnType<typeof plan>, recs: GroceryItem[]) => ({ ...s, groceries: { ...s.groceries, ...Object.fromEntries(recs.map((r) => [r.id, r])) } });
+
+  test('under half with two frozen: take one out, buy nothing. With the last one: take it out AND buy one', () => {
+    const two = state({ qty: 0.4, frozen: 2 });
+    expect([takeOut(two).length, list(two)]).toEqual([1, []]);
+    const one = state({ qty: 0.4, frozen: 1 });
+    expect([takeOut(one).length, list(one)]).toEqual([1, [['Milk', 1, 'The last one in the freezer is needed now']]]);
+    expect(groceryNotice(one, '2027-01-05')!.lines).toEqual(['Take out of the freezer: Milk', 'The last one, so on the shopping list: Milk']);
+    // it stays on the list after it was taken out, until a new one is in the freezer
+    const after = put(one, takeOne(one, one.groceries.m, 'n'));
+    expect(after.groceries.m).toMatchObject({ qty: 1.4, frozen: 0 });
+    expect(list(after)).toEqual([['Milk', 1, 'None left in the freezer']]);
+    const home = put(after, [bought(after, after.groceries.m, 1)]);
+    expect(home.groceries.m).toMatchObject({ qty: 1.4, frozen: 1 });
+    expect([takeOut(home).length, list(home)]).toEqual([0, []]);
+    // bought before it was taken out: fine too
+    expect(list(put(one, [bought(one, one.groceries.m, 1)]))).toEqual([]);
+  });
+  test('nothing anywhere: one for the fridge and one for the freezer', () => {
+    const s = state({ qty: 0, frozen: 0 });
+    expect(list(s)).toEqual([['Milk', 2, 'Finished, minimum 1']]);
+    expect(bought(s, s.groceries.m, 2)).toMatchObject({ qty: 1, frozen: 1 });
+  });
+  test('no reserve kept, plenty in the fridge, or a minimum of 0: nothing extra is bought', () => {
+    expect([list(state({ qty: 1 })), list(state({ qty: 3, frozen: 0 })), list(state({ qty: 1, frozen: 0, min: 0 }))]).toEqual([[], [], []]);
+  });
+  test('the same thing on two lines, in two places, is counted together and listed once', () => {
+    const c = { name: 'Cheddar', size: '270 g' };
+    const s = plan({ id: 'f', place: 'fridge', qty: 0.25, ...c }, { id: 'z', place: 'freezer', qty: 6, min: 2, ...c });
+    expect([takeOut(s).map((x) => x.id), reserve(s, s.groceries.f), list(s)]).toEqual([['f'], 6, []]);
+    const after = put(s, takeOne(s, s.groceries.f, 'n'));
+    expect([after.groceries.f.qty, after.groceries.z.qty]).toEqual([1.25, 5]);
+    const low = plan({ id: 'f', place: 'pantry', name: 'Foil', qty: 0, min: 2 }, { id: 'h', place: 'household', name: 'foil', qty: 1 });
+    expect(list(low)).toEqual([['Foil', 1, '1 left, minimum 2']]);
+    expect(list(plan({ id: 'f', place: 'pantry', name: 'Foil', qty: 0 }, { id: 'h', place: 'household', name: 'Foil', qty: 1 }))).toEqual([]);
+    // another size is another thing
+    expect(list(plan({ id: 'a', place: 'pantry', name: 'Honey', size: '340 g', qty: 0 }, { id: 'b', place: 'pantry', name: 'Honey', size: '680 g', qty: 1 }))).toEqual([['Honey', 1, 'Finished']]);
+  });
+  test('the last one of a line of its own in the freezer: a new one is wanted after it too', () => {
+    const s = plan({ id: 'f', place: 'fridge', name: 'Cheddar', qty: 0.25 }, { id: 'z', place: 'freezer', name: 'Cheddar', qty: 1, min: 1 });
+    expect(list(s)).toEqual([['Cheddar', 1, 'The last one in the freezer is needed now']]);
+    const after = put(s, takeOne(s, s.groceries.f, 'n'));
+    expect(after.groceries.z.del).toBe(true);
+    expect(after.groceries.f).toMatchObject({ qty: 1.25, frozen: 0, min: 1 });
+    expect(list(after)).toHaveLength(1);
+  });
+});
+
+describe('refill packs', () => {
+  const jar = { id: 'j', place: 'pantry', name: 'Turmeric, organic spices', size: '48g', qty: 0.25, min: 0.5 } as const;
+  const bag = { id: 'r', place: 'pantry', name: 'Ground tumeric, spices refill', size: '1kg', qty: 0.8 } as const;
+  const ids = (s: ReturnType<typeof plan>) => belowMin(s).map((x) => x.id);
+  test('sizes as people type them', () => {
+    expect(['1 kg', '85g', '1,9lt', '750 g, organic', '200gm', '700gram', '500ml', '1 pint', 'organic', undefined].map((x) => weigh(x)?.n)).toEqual([1000, 85, 1900, 750, 200, 700, 500, undefined, undefined, undefined]);
+  });
+  test('found by its name; chosen by hand wins, and so does none', () => {
+    const s = plan(jar, bag, { id: 'o', place: 'pantry', name: 'Oregano', size: '85g' }, { id: 'g', place: 'pantry', name: 'Ginger, refill', size: '500 g' }, { id: 'v', place: 'pantry', name: 'Ginger' });
+    expect([refillOf(s, s.groceries.j)?.id, refillOf(s, s.groceries.o)?.id, refillOf(s, s.groceries.r)?.id, refillOf(s, s.groceries.v)?.id]).toEqual(['r', undefined, undefined, undefined]);
+    expect([refillOf(s, { ...s.groceries.o, refill: 'r' })?.id, refillOf(s, { ...s.groceries.j, refill: '' })?.id]).toEqual(['r', undefined]);
+  });
+  test('low with enough in the pack: fill it up, buy nothing; the pack goes down by what went in', () => {
+    const s = plan(jar, bag);
+    expect([needsFill(s, s.groceries.j), ids(s)]).toEqual([true, []]);
+    expect(fillUp(s, s.groceries.j).map((x) => x.qty)).toEqual([1, 0.76]); // 36 g of 800
+    expect(groceryNotice(s, '2027-01-05')!.title).toBe('Fill up Turmeric, organic spices');
+  });
+  test('too little in the pack: a new pack; a pack smaller than the jar: the jar itself', () => {
+    const s = plan(jar, { ...bag, qty: 0.04 });
+    expect([needsFill(s, s.groceries.j), ids(s), why(s, s.groceries.r)]).toEqual([false, ['r'], '40 g left, too little to fill up from']);
+    const o = plan({ id: 'j', place: 'pantry', name: 'Oregano', size: '85g', qty: 0.25, min: 0.5 }, { id: 'r', place: 'pantry', name: 'Oregano, spices refill', size: '15g', qty: 1 });
+    expect([needsFill(o, o.groceries.j), ids(o)]).toEqual([false, ['j']]);
+  });
+  test('a full jar wants nothing, and without sizes it is simply bought', () => {
+    const full = plan({ ...jar, qty: 1 }, { ...bag, qty: 0.02 });
+    expect([needsFill(full, full.groceries.j), isShort(full, full.groceries.r), isShort(full, full.groceries.j)]).toEqual([false, false, false]);
+    expect(ids(plan({ ...jar, size: undefined }, bag))).toEqual(['j']);
   });
 });

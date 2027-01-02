@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { addDays, addMonths, diffDays, monthEnd, monthName, nice, short, ymd } from '../engine/dates';
-import { takeOut, toUse } from '../engine/groceries';
+import { reserveOut, takeOut, toFill, toUse } from '../engine/groceries';
 import { money, round2 } from '../engine/money';
 import { balanceAt, dailyBalances, dueSoon, goalStatus, latestBalance, loanStatus, lowestPoint, notTicked, occurrences, toGBP } from '../engine/plan';
 import type { State } from '../engine/types';
@@ -75,6 +75,8 @@ export function Today({ state, today, nav }: { state: State; today: string; nav:
   const goals = live(state.goals).map((g) => goalStatus(state, g.id, today));
   const use = toUse(state, today);
   const out = takeOut(state);
+  const last = out.filter((x) => reserveOut(state, x));
+  const fill = toFill(state);
   const live_ = useLiveRate();
 
   if (!accounts.length) return <Welcome nav={nav} />;
@@ -111,6 +113,12 @@ export function Today({ state, today, nav }: { state: State; today: string; nav:
         {out.length > 0 && (
           <Banner kind="warn" icon="alert" action={<button class="btn small" onClick={() => nav.go('groceries')}>See</button>}>
             <b>Take out of the freezer:</b> {out.map((x) => x.name).join(', ')}.
+            {last.length > 0 && ` ${last.length === out.length ? (last.length === 1 ? 'It is the last one' : 'They are the last ones') : `The last one: ${last.map((x) => x.name).join(', ')}`}, so a new one is on the shopping list.`}
+          </Banner>
+        )}
+        {fill.length > 0 && (
+          <Banner kind="warn" icon="alert" action={<button class="btn small" onClick={() => nav.go('groceries', { s: fill[0].place })}>See</button>}>
+            <b>Fill up from the refill pack:</b> {fill.map((x) => x.name).join(', ')}.
           </Banner>
         )}
         {use.length > 0 && (

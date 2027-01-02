@@ -92,12 +92,12 @@ describe('fridge and freezer', () => {
     x = toFridge(x);
     expect(has(x)).toEqual(['fridge', 1, 2]);
     x = toFridge(toFridge(x));
-    expect(has(x)).toEqual(['fridge', 3, undefined]);
+    expect(has(x)).toEqual(['fridge', 3, 0]);
     expect(has(toFreezer(butter(), 2))).toEqual(['fridge', 1, 2]);
     expect(has(toFreezer(butter({ frozen: 1 }), 3))).toEqual(['freezer', 4, undefined]); // all of them: off the fridge
     expect(has(toFreezer(butter(), 9))).toEqual(['freezer', 3, undefined]); // never more than there are
     expect(has(toFridge(butter({ place: 'freezer', qty: 4 }), 3))).toEqual(['fridge', 3, 1]);
-    expect(has(toFridge(butter({ qty: 1, frozen: 2 }), 2))).toEqual(['fridge', 3, undefined]);
+    expect(has(toFridge(butter({ qty: 1, frozen: 2 }), 2))).toEqual(['fridge', 3, 0]); // 0: the reserve is used up
     expect(has(toFreezer(butter({ qty: 1.5 })))).toEqual(['fridge', 0.5, 1]);
     expect(has(toFreezer(butter({ qty: 0.5, frozen: 1 })))).toEqual(['freezer', 1.5, undefined]);
   });
@@ -149,7 +149,7 @@ test('single things, and how many packs that is', () => {
   // the alert takes a whole pack out, or what is left of one
   const s = (frozen: number): GroceryItem => ({ id: 's', place: 'fridge', name: 'Sausages', qty: 0, frozen, per: 8, u: 1 });
   const out = (x: GroceryItem) => toFridge(x, pack(x));
-  expect([out(s(16)).qty, out(s(16)).frozen, out(s(5)).qty, out(s(5)).frozen]).toEqual([8, 8, 5, undefined]);
+  expect([out(s(16)).qty, out(s(16)).frozen, out(s(5)).qty, out(s(5)).frozen]).toEqual([8, 8, 5, 0]);
 });
 
 describe('to any other place', () => {

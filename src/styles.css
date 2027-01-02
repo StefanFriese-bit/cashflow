@@ -2383,6 +2383,11 @@ table.groceries td.qty {
   display: inline-flex;
   align-items: center;
 }
+.step b {
+  min-width: 32px;
+  font-weight: 700;
+  text-align: center;
+}
 .step input {
   width: 32px;
   height: 36px;

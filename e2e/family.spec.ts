@@ -551,3 +551,52 @@ test('a typed number is saved by a tap on nothing, and by leaving the app', asyn
   await expect.poll(() => gh.groceries().s).toMatchObject({ qty: 0.5, min: 1 });
   await context.close();
 });
+
+test('the last one in the freezer and a low spice jar: take out, buy one, fill up', async ({ page, context }) => {
+  const gh = gitHub(plan());
+  const g = {
+    m: { id: 'm', place: 'fridge', name: 'Milk', qty: 1, frozen: 1, min: 1, u: 1 },
+    t: { id: 't', place: 'pantry', name: 'Turmeric, spices', size: '48g', qty: 0.5, min: 0.5, u: 1 },
+    r: { id: 'r', place: 'pantry', name: 'Turmeric refill', size: '1kg', qty: 0.8, u: 1 },
+    b: { id: 'b', place: 'pantry', name: 'Basil, spices', size: '20g', qty: 0.2, min: 0.5, u: 1 },
+  };
+  gh.stores['cashflow-groceries']['groceries.json'] = { text: JSON.stringify({ v: 1, groceries: g }), sha: 'g' };
+  await gh.on(context);
+  await page.goto(`groceries/#k=${FAMILY}`);
+  // a quarter left, said on Changes: what follows is said at once
+  await page.getByRole('searchbox').fill('milk');
+  await page.getByRole('list', { name: 'Found' }).getByRole('button').first().click();
+  await page.getByRole('button', { name: 'Almost finished' }).click();
+  await page.getByRole('button', { name: 'A quarter left' }).click();
+  await page.getByRole('button', { name: 'Process' }).click();
+  await expect(page.getByRole('status')).toContainText('Take one out of the freezer. It is on the shopping list.');
+  await page.getByRole('tab', { name: 'Fridge' }).click();
+  await expect(page.locator('[data-band="out"]')).toContainText('Milk');
+  await page.getByRole('button', { name: 'Take one Milk out of the freezer' }).click();
+  await expect(page.getByLabel('In stock Milk')).toHaveValue('1¼');
+  const shop = page.getByRole('tab', { name: 'Shopping list' });
+  await shop.click();
+  await expect(page.locator('[data-low="m"]')).toContainText('None left in the freezer');
+  await page.getByRole('button', { name: 'Bought Milk' }).click();
+  await expect(page.getByRole('status')).toContainText('1 put in the freezer');
+  await expect(page.locator('[data-low]')).toHaveCount(1); // the basil, which has no refill pack
+  await expect.poll(() => gh.groceries().m).toMatchObject({ qty: 1.25, frozen: 1 });
+  // the jar drops below its minimum: filled up, not bought
+  await page.getByRole('tab', { name: 'Pantry' }).click();
+  await page.getByLabel('In stock Turmeric, spices').fill('0.25');
+  await page.getByLabel('In stock Turmeric, spices').press('Enter');
+  await expect(page.locator('[data-band="fill"]')).toContainText('Refill pack: 800 g left');
+  await noSideScroll(page);
+  const cut = await page.evaluate(() => [...document.querySelectorAll('.groceries td.move .btn')].filter((b) => b.getBoundingClientRect().right > b.closest('td')!.getBoundingClientRect().right + 0.5).length);
+  expect(cut).toBe(0);
+  await page.getByRole('button', { name: 'Fill up Turmeric, spices from the refill pack' }).click();
+  await expect(page.locator('[data-band="fill"]')).toHaveCount(0);
+  await expect.poll(() => [gh.groceries().t.qty, gh.groceries().r.qty]).toEqual([1, 0.76]);
+  // another pack, or none, is chosen in the form
+  await page.locator('[data-grocery="b"] .who').click();
+  const from = page.getByRole('dialog').getByLabel('Filled up from');
+  await expect(from).toHaveValue('');
+  await from.selectOption({ label: 'Turmeric refill, 1kg' });
+  await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.locator('[data-band="fill"]')).toContainText('Basil');
+});

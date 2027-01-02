@@ -1,7 +1,7 @@
 // Changes: say in three taps what was used. Type or tap a place, pick the thing, Finished or Almost finished, Process.
 // Something not in the system goes on the shopping list. The family's link opens here (Stefan 02/01/2027).
 import { useState } from 'preact/hooks';
-import { PLACES, amount, amountOf, ask, factor, find, finish, held, isShort, move, opened, pack, tidy, used, type Found } from '../engine/groceries';
+import { PLACES, amount, amountOf, ask, factor, find, finish, held, isShort, move, needsFill, needsOut, opened, pack, reserve, tidy, used, type Found } from '../engine/groceries';
 import type { GroceryItem, GroceryPlace, State } from '../engine/types';
 import { newId } from '../store';
 import { Icon } from '../ui';
@@ -110,7 +110,9 @@ function Used({ state, item, place, onBack, onProcess }: { state: State; item: G
     if (kind === 'fridge') return onProcess(move(state, item, 'freezer', 'fridge', Math.min(many * f, here), newId('gr')), `${item.name}: ${amountOf(item, Math.min(many * f, here))} put in the fridge.`);
     const what = kind === 'finished' ? `${many > 1 ? `${many} ` : ''}finished` : left === 0.5 ? 'half full' : 'a quarter left';
     const now = used(item, place, n);
-    onProcess([now], `${item.name}: ${what}. ${n ? amountOf(item, n) : 'None'} left in ${the(place)}.${!now.del && isShort(now) ? ' It is on the shopping list.' : ''}`);
+    const after = { ...state, groceries: { ...state.groceries, [now.id]: now } };
+    const next = now.del ? '' : `${needsOut(now, reserve(after, now)) ? ' Take one out of the freezer.' : needsFill(after, now) ? ' Fill it up from the refill pack.' : ''}${isShort(after, now) ? ' It is on the shopping list.' : ''}`;
+    onProcess([now], `${item.name}: ${what}. ${n ? amountOf(item, n) : 'None'} left in ${the(place)}.${next}`);
   };
   const choice = (k: Kind, label: string, off = false) => (
     <button type="button" class={`btn ${kind === k ? 'primary' : ''}`} aria-pressed={kind === k} disabled={off} onClick={() => { setKind(k); setMany(1); }}>

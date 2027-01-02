@@ -5,7 +5,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { short } from '../engine/dates';
 import { catOf, categories } from '../engine/categories';
-import { ALARM_MONTHS, PLACES, amount, amountOf, counted, factor, type Count, belowMin, find, held, isShort, asked, leftText, move, needsOut, pack, packText, show, stage, stock, tidy, withHeld, type Stage } from '../engine/groceries';
+import { ALARM_MONTHS, PLACES, amount, amountOf, counted, factor, type Count, below, belowMin, fillUp, find, held, asked, leftIn, leftText, move, needsFill, needsOut, pack, packText, refillOf, refills, reserve, show, stage, stock, takeOne, tidy, withHeld, type Stage } from '../engine/groceries';
 import type { GroceryItem, GroceryPlace, State } from '../engine/types';
 import { deleteGrocery, newId, saveGrocery } from '../store';
 import { Field, Icon, Seg, Sheet } from '../ui';
@@ -103,7 +103,8 @@ function Stock({ state, today, section, text, onText, onPlace, opened, onOpened 
   const cats = categories(state);
   const ac = at.v === 'ac';
   const fridge = at.v === 'fridge';
-  const out = fridge ? list.filter(needsOut) : [];
+  const out = fridge ? list.filter((x) => needsOut(x, reserve(state, x))) : [];
+  const fill = ac ? [] : list.filter((x) => !out.includes(x) && (x.place === at.v) && needsFill(state, x));
 
   /** From now on there are this many here. False: it was not wanted after all. */
   const put = (x: GroceryItem, p: GroceryPlace, qty: number): boolean => {
@@ -118,8 +119,12 @@ function Stock({ state, today, section, text, onText, onPlace, opened, onOpened 
   const pick = (x: GroceryItem, from: GroceryPlace, to: GroceryPlace) => (held(x, from) > 1 || to === 'ac' ? setMoving({ id: x.id, from, to }) : shift(x, to, held(x, from), from));
   const going = moving ? stock(state, moving.from).find((x) => x.id === moving.id) : undefined;
   const mover = (x: GroceryItem, p: GroceryPlace) =>
-    p === 'fridge' && needsOut(x) ? (
-      <button class="btn small primary" aria-label={`Take one ${x.name} out of the freezer`} onClick={() => { shift(x, 'fridge', pack(x), 'freezer'); reveal('fridge', catOf(x, cats)); }}>
+    p === x.place && needsFill(state, x) ? (
+      <button class="btn small primary" aria-label={`Fill up ${x.name} from the refill pack`} onClick={() => { fillUp(state, x).forEach(saveGrocery); reveal(p, catOf(x, cats)); }}>
+        Fill up
+      </button>
+    ) : p === 'fridge' && needsOut(x, reserve(state, x)) ? (
+      <button class="btn small primary" aria-label={`Take one ${x.name} out of the freezer`} onClick={() => { takeOne(state, x, newId('gr')).forEach(saveGrocery); reveal('fridge', catOf(x, cats)); }}>
         Take out
       </button>
     ) : (
@@ -127,7 +132,9 @@ function Stock({ state, today, section, text, onText, onPlace, opened, onOpened 
     );
   /** The same thing in the other cold place, said under its name. */
   const other = (x: GroceryItem, p: GroceryPlace) => (x.place !== 'fridge' ? '' : p === 'fridge' ? (x.frozen ? `${amountOf(x, x.frozen)} in the freezer` : '') : `${amountOf(x, x.qty)} in the fridge`);
-  const row = (x: GroceryItem, p: GroceryPlace) => (
+  const row = (x: GroceryItem, p: GroceryPlace) => {
+    const refill = p === x.place ? refillOf(state, x) : undefined;
+    return (
     <tr key={x.id} data-grocery={x.id}>
       <th scope="row">
         <button class="who" onClick={() => setOpen(x)}>
@@ -136,6 +143,7 @@ function Stock({ state, today, section, text, onText, onPlace, opened, onOpened 
             {x.size && <small>{x.size}</small>}
             {pack(x) > 1 && <small>{counted(x) === 'packs' ? `${pack(x)} in a pack` : packText(held(x, p), x.per)}</small>}
             {other(x, p) && <small>{other(x, p)}</small>}
+            {refill && <small>Refill pack: {leftIn(refill)} left</small>}
           </span>
         </button>
         {p !== 'ac' && (
@@ -167,7 +175,7 @@ function Stock({ state, today, section, text, onText, onPlace, opened, onOpened 
           <button aria-label={`One less ${x.name}`} disabled={held(x, p) <= 0} onClick={() => put(x, p, Math.max(0, tidy(held(x, p) - factor(x))))}>
             −
           </button>
-          <StockInput item={x} here={held(x, p)} onPut={(n) => put(x, p, n)} />
+          <StockInput item={x} low={below(state, x)} here={held(x, p)} onPut={(n) => put(x, p, n)} />
           <button aria-label={`One more ${x.name}`} onClick={() => saveGrocery(withHeld(x, p, held(x, p) + factor(x)))}>
             +
           </button>
@@ -181,7 +189,8 @@ function Stock({ state, today, section, text, onText, onPlace, opened, onOpened 
         </td>
       )}
     </tr>
-  );
+    );
+  };
 
   const key = (p: GroceryPlace, id: string) => `${p} ${id}`;
   /** What was just put under a closed header would seem to be gone: that one opens. */
@@ -192,7 +201,7 @@ function Stock({ state, today, section, text, onText, onPlace, opened, onOpened 
     const isOpen = !!found || (opened[key(p, g.id)] ?? !!g.urgent);
     const chev = !found && <Icon name="chevron" class="chev" />;
     return (
-      <tbody key={key(p, g.id)} data-place={found ? p : undefined} data-cat={!found && p !== 'ac' && g.id !== 'out' ? g.id : undefined} data-band={p === 'ac' || g.id === 'out' ? g.id : undefined}>
+      <tbody key={key(p, g.id)} data-place={found ? p : undefined} data-cat={!found && p !== 'ac' && g.id !== 'out' && g.id !== 'fill' ? g.id : undefined} data-band={p === 'ac' || g.id === 'out' || g.id === 'fill' ? g.id : undefined}>
         <tr class={`band ${g.tone || ''} ${found ? '' : 'tap'} ${isOpen ? 'open' : ''}`} onClick={found ? undefined : () => onOpened({ ...opened, [key(p, g.id)]: !isOpen })}>
           <th colSpan={p === 'ac' ? 3 : 4} scope="rowgroup">
             {found ? (
@@ -282,7 +291,8 @@ function Stock({ state, today, section, text, onText, onPlace, opened, onOpened 
               false,
               <>
                 {out.length > 0 && group({ id: 'out', label: 'Take one out of the freezer', rows: out, tone: 'soon', urgent: true })}
-                {byCategory(list.filter((x) => !out.includes(x)), cats).map(({ cat, rows }) => group({ id: cat.id, label: cat.name, rows }))}
+                {fill.length > 0 && group({ id: 'fill', label: 'Fill up from the refill pack', rows: fill, tone: 'soon', urgent: true })}
+                {byCategory(list.filter((x) => !out.includes(x) && !fill.includes(x)), cats).map(({ cat, rows }) => group({ id: cat.id, label: cat.name, rows }))}
               </>,
             )
           )}
@@ -310,13 +320,13 @@ function Stock({ state, today, section, text, onText, onPlace, opened, onOpened 
 }
 
 /** The number itself: tap it and type how many there are now (24, or 1.5 for one and a half), in what the line counts. */
-function StockInput({ item, here, onPut }: { item: GroceryItem; here: number; onPut: (n: number) => boolean }) {
+function StockInput({ item, low, here, onPut }: { item: GroceryItem; low: boolean; here: number; onPut: (n: number) => boolean }) {
   const shown = amount(item, here);
   const plain = String(tidy(here / factor(item)));
   return (
     <input
       key={`${shown} ${factor(item)}`}
-      class={here <= 0 || isShort(item) ? 'out' : ''}
+      class={here <= 0 || low ? 'out' : ''}
       inputMode="decimal"
       autoComplete="off"
       aria-label={`In stock ${item.name}`}
@@ -446,6 +456,7 @@ function GroceryEditor({ state, item, onClose, onNext, onSaved }: { onSaved: (x:
   const isNew = !state.groceries[item.id];
   const cats = categories(state);
   const [frozen, setFrozen] = useState(item.frozen === undefined ? '' : String(item.frozen));
+  const packs = refills(state);
   const [min, setMin] = useState(item.min === undefined ? '' : String(item.min));
   const num = (s: string) => (s.trim() === '' ? NaN : Number(s.replace(',', '.')));
   const n = num(qty);
@@ -499,6 +510,18 @@ function GroceryEditor({ state, item, onClose, onNext, onSaved }: { onSaved: (x:
           ))}
         </select>
       </Field>
+      {(d.place === 'pantry' || d.place === 'household') && packs.length > 0 && !packs.some((y) => y.id === d.id) && (
+        <Field label="Filled up from" hint="While that has enough to fill it, it is not put on the shopping list. Both need their size filled in.">
+          <select class="input" value={refillOf(state, d)?.id || ''} onChange={(e) => setD({ ...d, refill: e.currentTarget.value })}>
+            <option value="">No refill pack</option>
+            {packs.map((y) => (
+              <option key={y.id} value={y.id}>
+                {y.name}{y.size ? `, ${y.size}` : ''}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
       <Field label="Size (optional)">
         <input class="input" value={d.size || ''} placeholder="e.g. 400 g tin" autoComplete="off" onInput={(e) => setD({ ...d, size: val(e) })} />
       </Field>
@@ -509,7 +532,7 @@ function GroceryEditor({ state, item, onClose, onNext, onSaved }: { onSaved: (x:
         <input class="input" inputMode="decimal" value={qty} onInput={(e) => setQty(val(e))} />
       </Field>
       {cold && (
-        <Field label="Reserve in the freezer (optional)">
+        <Field label="Reserve in the freezer (optional)" hint="When the last one is taken out, a new one goes on the shopping list. Empty: none is kept.">
           <input class="input" inputMode="decimal" value={frozen} onInput={(e) => setFrozen(val(e))} />
         </Field>
       )}
@@ -524,7 +547,7 @@ function GroceryEditor({ state, item, onClose, onNext, onSaved }: { onSaved: (x:
             full
             value={String(d.low || 0)}
             options={[
-              { v: '0', label: 'None left' },
+              { v: '0', label: 'Under half' },
               { v: '1', label: '1 left' },
               { v: '2', label: '2 left' },
               ...(d.low && d.low > 2 ? [{ v: String(d.low), label: `${d.low} left` }] : []),

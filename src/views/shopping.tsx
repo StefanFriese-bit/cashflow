@@ -1,6 +1,6 @@
 // The shopping list: what somebody asked for, and by itself whatever drops below its minimum (Stefan 02/01/2027).
 import { useState } from 'preact/hooks';
-import { PLACES, amount, amountOf, counted, pack, ask, asked, belowMin, move, packText, show, tidy, toBuy, total } from '../engine/groceries';
+import { PLACES, amount, amountOf, counted, pack, ask, asked, belowMin, bought, move, packText, show, toBuy, why } from '../engine/groceries';
 import type { GroceryItem, GroceryPlace, State } from '../engine/types';
 import { deleteGrocery, getState, newId, saveGrocery } from '../store';
 import { Field, Icon, Sheet } from '../ui';
@@ -56,7 +56,9 @@ export function Shopping({ state }: { state: State }) {
             </li>
           ))}
           {low.map((x) => {
-            const n = toBuy(x);
+            const n = toBuy(state, x);
+            const to = bought(state, x, n);
+            const put = [to.qty > x.qty && `${amountOf(x, to.qty - x.qty)} put in ${the(x.place)}`, (to.frozen || 0) > (x.frozen || 0) && `${amountOf(x, (to.frozen || 0) - (x.frozen || 0))} put in the freezer`].filter(Boolean).join(', ');
             return (
               <li key={x.id} data-low={x.id}>
                 <div>
@@ -64,9 +66,9 @@ export function Shopping({ state }: { state: State }) {
                   <span class="n">
                     {x.name}
                     <small>{[x.size, pack(x) === 1 ? '' : counted(x) === 'packs' ? `pack${n > pack(x) ? 's' : ''} of ${pack(x)}` : packText(n, x.per)].filter(Boolean).join(' · ')}</small>
-                    <small class="why">{total(x) > 0 ? `${amountOf(x, total(x))} left` : 'Finished'}{x.min ? `, minimum ${amountOf(x, x.min)}` : ''}</small>
+                    <small class="why">{why(state, x)}</small>
                   </span>
-                  <button type="button" class="btn small" aria-label={`Bought ${x.name}`} onClick={() => setDone(saveAll([{ ...x, qty: tidy(x.qty + n) }], `${x.name}: ${amountOf(x, n)} put in ${the(x.place)}.`))}>
+                  <button type="button" class="btn small" aria-label={`Bought ${x.name}`} onClick={() => setDone(saveAll([to], `${x.name}: ${put}.`))}>
                     Bought
                   </button>
                 </div>

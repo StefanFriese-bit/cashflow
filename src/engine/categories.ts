@@ -47,7 +47,7 @@ export const guess = (name: string): string => GUESS.find(([, r]) => r.test(name
 
 /** All of them, as they stand: the standard ones with their changes, then the added ones by name, Other last. */
 export function categories(state: State): GroceryCat[] {
-  const own = state.groceryCats;
+  const own = state.groceryCats || {};
   const standard = STANDARD.map(([id, name]) => own[id] || { id, name, u: 0 });
   const added = Object.values(own)
     .filter((c) => !STANDARD.some(([id]) => id === c.id))
