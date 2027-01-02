@@ -1,4 +1,5 @@
-// Groceries: what is in the fridge, the freezer, the pantry and the Apocalypse Cupboard (the long-life reserve).
+// Groceries: what is in the fridge, the freezer, the pantry, the household things and the Apocalypse Cupboard (the
+// long-life reserve).
 // Only the Apocalypse Cupboard carries best-before dates and raises the alarm, two months ahead. Stefan 01/01/2027.
 // Milk, butter, cheese: one line with two counts, the fridge and its reserve in the freezer. When the fridge
 // runs out or low and the freezer still has some, the app says to take one out. Stefan 02/01/2027.
@@ -6,11 +7,12 @@ import { addMonths, diffDays, short, weekday } from './dates';
 import type { GroceryItem, GroceryPlace, ISODate, State } from './types';
 import { live } from './types';
 
-export const PLACES: { v: GroceryPlace; label: string }[] = [
+export const PLACES: { v: GroceryPlace; label: string; short?: string }[] = [
   { v: 'fridge', label: 'Fridge' },
   { v: 'freezer', label: 'Freezer' },
   { v: 'pantry', label: 'Pantry' },
-  { v: 'ac', label: 'Apocalypse Cupboard' },
+  { v: 'household', label: 'Household' },
+  { v: 'ac', label: 'Apocalypse Cupboard', short: 'AC' },
 ];
 /** How long before the best-before date the alarm starts. */
 export const ALARM_MONTHS = 2;

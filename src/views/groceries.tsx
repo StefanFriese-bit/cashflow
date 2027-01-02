@@ -1,4 +1,4 @@
-// Groceries — what is in the fridge, the freezer, the pantry and the Apocalypse Cupboard. Plain lists; only the
+// Groceries — what is in the fridge, the freezer, the pantry, the household things and the Apocalypse Cupboard. Plain lists; only the
 // Apocalypse Cupboard has best-before dates, and says two months ahead what to use. A pack moves between fridge and
 // freezer with one tap, and the fridge says when to take one out. Kept apart from the cash flow.
 import { useState } from 'preact/hooks';
@@ -16,6 +16,20 @@ const BANDS: { v: Stage; label: string }[] = [
   { v: 'later', label: 'Later' },
   { v: 'nodate', label: 'No date, so no alarm' },
 ];
+
+/** Five tabs fit a phone only with the long name shortened; a wide screen has room for it. */
+const TABS = PLACES.map((p) => ({
+  v: p.v,
+  name: p.short && p.label,
+  label: p.short ? (
+    <>
+      <span class="long">{p.label}</span>
+      <span class="brief">{p.short}</span>
+    </>
+  ) : (
+    p.label
+  ),
+}));
 
 const blank = (place: GroceryPlace): GroceryItem => ({ id: newId('gr'), place, name: '', qty: 1, u: 0 });
 
@@ -96,7 +110,7 @@ export function Groceries({ state, today, nav, section }: { state: State; today:
     <div>
       <h1 class="title">Groceries</h1>
       <div class="travel-seg gr-seg">
-        <Seg<GroceryPlace> full value={at.v} options={PLACES} onChange={(s) => nav.go('groceries', s === 'fridge' ? undefined : { s })} />
+        <Seg<GroceryPlace> full value={at.v} options={TABS} onChange={(s) => nav.go('groceries', s === 'fridge' ? undefined : { s })} />
       </div>
 
       <button class="btn primary small" onClick={() => setOpen(blank(at.v))}>
@@ -188,7 +202,7 @@ function GroceryEditor({ state, item, onClose, onNext }: { state: State; item: G
     <Sheet title={isNew ? 'Add an item' : item.name} onClose={onClose}>
       <Field group label="Kept in">
         <div class="gr-seg">
-          <Seg<GroceryPlace> full value={d.place} options={PLACES} onChange={keepIn} />
+          <Seg<GroceryPlace> full value={d.place} options={TABS} onChange={keepIn} />
         </div>
       </Field>
       <Field label="Item">

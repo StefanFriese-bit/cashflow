@@ -351,6 +351,15 @@ test('groceries: three lists, the two-month alarm, use one up, add two in a row'
   await expect(page.locator('[data-grocery]')).toHaveCount(1);
   await expect(page.locator('[data-grocery]')).toContainText('Pasta');
   await expect(menu.locator('.dot')).toHaveText('2');
+  // household things: a plain list, no dates and nothing to move
+  await page.getByRole('tab', { name: 'Household' }).click();
+  await page.getByRole('button', { name: 'Add an item' }).click();
+  await dlg.getByLabel('Item', { exact: true }).fill('Bin liners');
+  await expect(dlg.getByLabel('Best before')).toHaveCount(0);
+  await dlg.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.locator('[data-grocery]')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: /^Move one/ })).toHaveCount(0);
+  await expect(menu.locator('.dot')).toHaveText('2');
   // it survives a reload, and nothing in the cash flow moved
   await page.reload();
   await page.getByRole('tab', { name: 'Apocalypse Cupboard' }).click();

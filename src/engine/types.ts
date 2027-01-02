@@ -207,7 +207,7 @@ export interface TravelNote extends Rec {
   date?: ISODate; // source: last checked on
 }
 
-export type GroceryPlace = 'fridge' | 'freezer' | 'pantry' | 'ac'; // ac = Apocalypse Cupboard, the long-life reserve
+export type GroceryPlace = 'fridge' | 'freezer' | 'pantry' | 'household' | 'ac'; // ac = Apocalypse Cupboard, the long-life reserve
 
 /** One line of stock. In the reserve, the same thing with two best-before dates is two lines. */
 export interface GroceryItem extends Rec {

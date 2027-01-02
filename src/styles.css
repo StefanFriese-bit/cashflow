@@ -2308,7 +2308,18 @@ table.days tr.open td {
 .gr-card {
   margin-top: 14px;
 }
-/* four tabs on a phone */
+/* five tabs on a phone */
+.gr-seg .brief {
+  display: none;
+}
+@media (max-width: 560px) {
+  .gr-seg .long {
+    display: none;
+  }
+  .gr-seg .brief {
+    display: inline;
+  }
+}
 @media (max-width: 420px) {
   .gr-seg .seg.full button {
     padding: 8px 2px;
