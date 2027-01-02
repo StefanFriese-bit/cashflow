@@ -2382,11 +2382,28 @@ table.groceries td.qty {
   display: inline-flex;
   align-items: center;
 }
-.step b {
-  min-width: 32px;
+.step input {
+  width: 32px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
   font-weight: 700;
+  text-align: center;
+  /* a fine line under the number: it can be typed over */
+  text-decoration: underline dotted var(--ink-3);
+  text-underline-offset: 4px;
 }
-.step b.out {
+.step input:focus {
+  outline: 2px solid color-mix(in srgb, var(--a) 55%, transparent);
+  background: var(--card);
+  text-decoration: none;
+}
+.step input.out {
   color: var(--bad);
 }
 .step button {

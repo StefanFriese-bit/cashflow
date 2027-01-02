@@ -181,7 +181,7 @@ test('changes: half full, packs, out of the freezer, undo, and the grocery list'
   await expect(list).not.toContainText('Batteries');
   await page.getByRole('tab', { name: 'Household' }).click();
   await expect(page.locator('.gr-card')).toContainText('Batteries AAA');
-  await expect(page.locator('.gr-card .step b')).toHaveText('2');
+  await expect(page.locator('.gr-card .step input')).toHaveValue('2');
   await noSideScroll(page);
 });
 
@@ -292,18 +292,18 @@ test('units or packs: the switch turns stock and minimum over together', async (
   await page.goto(`groceries/#k=${FAMILY}`);
   await page.getByRole('tab', { name: 'Fridge' }).click();
   const row = (id: string) => page.locator(`[data-grocery="${id}"]`);
-  const n = (id: string) => row(id).locator('.step b');
+  const n = (id: string) => row(id).locator('.step input');
   const dlg = page.getByRole('dialog');
   // pack size known: at once
   await row('e').getByRole('button', { name: 'Packs', exact: true }).click();
-  await expect(n('e')).toHaveText('2');
+  await expect(n('e')).toHaveValue('2');
   await row('e').getByLabel(/^Minimum/).fill('1');
   await row('e').getByLabel(/^Minimum/).press('Enter');
   await row('e').getByRole('button', { name: 'One less Eggs' }).click();
-  await expect(n('e')).toHaveText('1');
+  await expect(n('e')).toHaveValue('1');
   await expect.poll(() => gh.groceries().e).toMatchObject({ qty: 12, min: 12 });
   await row('e').getByRole('button', { name: 'Units', exact: true }).click();
-  await expect(n('e')).toHaveText('12');
+  await expect(n('e')).toHaveValue('12');
   await expect(row('e').getByLabel(/^Minimum/)).toHaveValue('12');
   // moving and the form speak the same language as the line
   await row('e').getByRole('button', { name: 'Packs', exact: true }).click();
@@ -317,7 +317,7 @@ test('units or packs: the switch turns stock and minimum over together', async (
   await row('e').locator('.who').click();
   await expect(dlg.getByLabel('In the fridge, in units')).toHaveValue('24');
   await dlg.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(n('e')).toHaveText('2');
+  await expect(n('e')).toHaveValue('2');
   await row('e').getByRole('button', { name: 'One less Eggs' }).click();
   await row('e').getByRole('button', { name: 'Units', exact: true }).click();
   // not known: asked once
@@ -327,12 +327,12 @@ test('units or packs: the switch turns stock and minimum over together', async (
   await dlg.getByLabel('How many are in one pack?').fill('3');
   await noSideScroll(page);
   await dlg.getByRole('button', { name: 'Count in units' }).click();
-  await expect(n('c')).toHaveText('6');
+  await expect(n('c')).toHaveValue('6');
   await expect(row('c').getByLabel(/^Minimum/)).toHaveValue('3');
   // loose: only the word changes
   await row('l').getByRole('button', { name: 'Units', exact: true }).click();
   await dlg.getByRole('button', { name: /units already/ }).click();
-  await expect(n('l')).toHaveText('4');
+  await expect(n('l')).toHaveValue('4');
   await expect(row('l').getByRole('button', { name: 'Units', exact: true })).toHaveAttribute('aria-pressed', 'true');
   // a pack finished on Changes
   await row('e').getByRole('button', { name: 'Packs', exact: true }).click();
@@ -368,7 +368,7 @@ test('search in a list: only what matches, and where else it is', async ({ page,
   await expect(page.getByRole('button', { name: 'Freezer 1' })).toBeVisible();
   // what is found works as ever, and stays in view
   await page.getByRole('button', { name: 'One more Butter' }).click();
-  await expect(rows.locator('.step b')).toHaveText('2');
+  await expect(rows.locator('.step input')).toHaveValue('2');
   await noSideScroll(page);
   // one tap to the other place, the search goes along
   await page.getByRole('button', { name: 'Pantry 1' }).click();
@@ -384,4 +384,72 @@ test('search in a list: only what matches, and where else it is', async ({ page,
   await page.getByRole('button', { name: 'Add an item' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
   await expect(rows).toHaveCount(2);
+});
+
+test('the number in stock can be typed: 30 eggs at once, one and a half boxes, packs', async ({ page, context }) => {
+  const gh = gitHub(plan());
+  const g = { e: { id: 'e', place: 'fridge', name: 'Eggs', qty: 6, per: 12, u: 1 }, s: { id: 's', place: 'household', name: 'Dishwasher salt', qty: 2, u: 1 }, t: { id: 't', place: 'ac', name: 'Tins', qty: 3, bb: '2030-01-01', u: 1 } };
+  gh.stores['cashflow-groceries']['groceries.json'] = { text: JSON.stringify({ v: 1, groceries: g }), sha: 'g' };
+  await gh.on(context);
+  await page.goto(`groceries/#k=${FAMILY}`);
+  await page.getByRole('tab', { name: 'Household' }).click();
+  const salt = page.getByLabel('In stock Dishwasher salt');
+  await salt.click();
+  await salt.pressSequentially('1,5'); // tapped, the old number is replaced; a comma will do
+  await page.getByRole('heading', { name: 'Groceries' }).click(); // tapping elsewhere is enough
+  await expect(salt).toHaveValue('1½');
+  await expect.poll(() => gh.groceries().s.qty).toBe(1.5);
+  await salt.click();
+  await expect(salt).toHaveAttribute('placeholder', '1.5');
+  await salt.press('Enter'); // looked, typed nothing
+  await expect(salt).toHaveValue('1½');
+  // the minimum is typed over by a tap too
+  const min = page.getByLabel('Minimum Dishwasher salt');
+  for (const v of ['1', '3', '0.5']) {
+    await min.click();
+    await min.pressSequentially(v);
+    await min.press('Enter');
+    await expect(min).toHaveValue(v);
+  }
+  await min.click();
+  await min.press('Enter'); // nothing typed: it stays
+  await expect(min).toHaveValue('0.5');
+  await page.locator('[data-grocery="s"] .who').click();
+  const form = page.getByRole('dialog');
+  await expect(form.getByLabel(/^Minimum/)).toHaveValue('0.5');
+  await form.getByLabel(/^Minimum/).fill('');
+  await form.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(min).toHaveValue('');
+  await expect.poll(() => gh.groceries().s.min).toBe(undefined);
+  // not a number: nothing happens
+  for (const bad of ['', 'two', '-1']) {
+    await salt.fill(bad);
+    await salt.press('Enter');
+    await expect(salt).toHaveValue('1½');
+  }
+  // typed and straight on to +
+  await page.getByRole('tab', { name: 'Fridge' }).click();
+  const eggs = page.getByLabel('In stock Eggs');
+  await eggs.fill('30');
+  await page.getByRole('button', { name: 'One more Eggs' }).click();
+  await expect(eggs).toHaveValue('31');
+  await eggs.fill('30');
+  await eggs.press('Enter');
+  await page.getByRole('button', { name: 'Packs', exact: true }).click();
+  await expect(eggs).toHaveValue('2½');
+  await eggs.fill('1.5');
+  await eggs.press('Enter');
+  await expect.poll(() => gh.groceries().e.qty).toBe(18);
+  await noSideScroll(page);
+  // the reserve: 0 asks first, and No leaves it alone
+  await page.getByRole('tab', { name: 'Apocalypse Cupboard' }).click();
+  const tins = page.getByLabel('In stock Tins');
+  page.once('dialog', (d) => d.dismiss());
+  await tins.fill('0');
+  await tins.press('Enter');
+  await expect(tins).toHaveValue('3');
+  page.once('dialog', (d) => d.accept());
+  await tins.fill('0');
+  await tins.press('Enter');
+  await expect(tins).toHaveCount(0);
 });

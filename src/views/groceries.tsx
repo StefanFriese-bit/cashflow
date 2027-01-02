@@ -82,12 +82,13 @@ function Stock({ state, today, section, text, onText, onPlace }: { state: State;
   const coldPlace = fridge || at.v === 'freezer';
   const out = fridge ? list.filter(needsOut) : [];
 
-  const less = (x: GroceryItem) => {
-    const qty = Math.max(0, tidy(held(x, at.v) - factor(x)));
-    if (ac && qty === 0) {
-      // the last one of the reserve is used: the line goes, and its alarm with it
-      if (confirm(`Last one used? This takes ${x.name} off the list.`)) deleteGrocery(x.id);
-    } else saveGrocery(withHeld(x, at.v, qty));
+  /** From now on there are this many here. False: it was not wanted after all. */
+  const put = (x: GroceryItem, qty: number): boolean => {
+    if (!ac || qty > 0) saveGrocery(withHeld(x, at.v, qty));
+    // the last one of the reserve is used: the line goes, and its alarm with it
+    else if (confirm(`Last one used? This takes ${x.name} off the list.`)) deleteGrocery(x.id);
+    else return false;
+    return true;
   };
   const shift = (x: GroceryItem, to: GroceryPlace, n: number, bb?: string, from = at.v) => move(state, x, from, to, n, newId('gr'), bb).forEach(saveGrocery);
   /** Only one there: it goes. More, or to the Apocalypse Cupboard (which wants a date): ask. */
@@ -140,10 +141,10 @@ function Stock({ state, today, section, text, onText, onPlace }: { state: State;
       <td class="move">{mover(x)}</td>
       <td class="qty">
         <span class="step">
-          <button aria-label={`One less ${x.name}`} disabled={held(x, at.v) <= 0} onClick={() => less(x)}>
+          <button aria-label={`One less ${x.name}`} disabled={held(x, at.v) <= 0} onClick={() => put(x, Math.max(0, tidy(held(x, at.v) - factor(x))))}>
             −
           </button>
-          <b class={held(x, at.v) <= 0 || isShort(x) ? 'out' : ''}>{amount(x, held(x, at.v))}</b>
+          <StockInput item={x} here={held(x, at.v)} onPut={(n) => put(x, n)} />
           <button aria-label={`One more ${x.name}`} onClick={() => saveGrocery(withHeld(x, at.v, held(x, at.v) + factor(x)))}>
             +
           </button>
@@ -268,15 +269,42 @@ function Stock({ state, today, section, text, onText, onPlace }: { state: State;
   );
 }
 
+/** The number itself: tap it and type how many there are now (24, or 1.5 for one and a half), in what the line counts. */
+function StockInput({ item, here, onPut }: { item: GroceryItem; here: number; onPut: (n: number) => boolean }) {
+  const shown = amount(item, here);
+  const plain = String(tidy(here / factor(item)));
+  return (
+    <input
+      key={`${shown} ${factor(item)}`}
+      class={here <= 0 || isShort(item) ? 'out' : ''}
+      inputMode="decimal"
+      autoComplete="off"
+      aria-label={`In stock ${item.name}`}
+      defaultValue={shown}
+      onFocus={(e) => {
+        // emptied, with the old number in grey: an iPhone undoes a selection made here, and 1.5 typed over 2 became 1.52
+        e.currentTarget.value = '';
+        e.currentTarget.placeholder = plain;
+      }}
+      onBlur={(e) => {
+        const text = e.currentTarget.value.trim();
+        const n = Number(text.replace(',', '.'));
+        if (!text || text === plain || !(n >= 0) || !Number.isFinite(n) || !onPut(tidy(n * factor(item)))) e.currentTarget.value = shown;
+      }}
+      onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+    />
+  );
+}
+
 /** How many there should always be. Empty: none set, so it goes on the shopping list when it is finished. */
 function MinInput({ item }: { item: GroceryItem }) {
   const now = item.min === undefined ? '' : String(tidy(item.min / factor(item)));
-  // what is in the box is what is saved: nothing is kept beside it that could run behind the typing
   const keep = (box: HTMLInputElement) => {
     const text = box.value.trim();
-    const n = text === '' ? undefined : Number(text.replace(',', '.'));
-    if (n !== undefined && !(n >= 0)) box.value = now;
-    else if (text !== now) saveGrocery({ ...item, min: n === undefined ? undefined : tidy(n * factor(item)) });
+    const n = Number(text.replace(',', '.'));
+    // nothing typed: as it was (taking a minimum away is done in the item's form)
+    if (!text || text === now || !(n >= 0) || !Number.isFinite(n)) box.value = now;
+    else saveGrocery({ ...item, min: tidy(n * factor(item)) });
   };
   return (
     <input
@@ -286,7 +314,10 @@ function MinInput({ item }: { item: GroceryItem }) {
       aria-label={`Minimum ${item.name}`}
       placeholder="–"
       defaultValue={now}
-      onFocus={(e) => e.currentTarget.select()}
+      onFocus={(e) => {
+        e.currentTarget.value = ''; // emptied, as the number in stock is
+        e.currentTarget.placeholder = now || '–';
+      }}
       onBlur={(e) => keep(e.currentTarget)}
       onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
     />
@@ -375,18 +406,20 @@ function GroceryEditor({ state, item, onClose, onNext }: { state: State; item: G
   const isNew = !state.groceries[item.id];
   const cats = categories(state);
   const [frozen, setFrozen] = useState(item.frozen === undefined ? '' : String(item.frozen));
+  const [min, setMin] = useState(item.min === undefined ? '' : String(item.min));
   const num = (s: string) => (s.trim() === '' ? NaN : Number(s.replace(',', '.')));
   const n = num(qty);
   const cold = d.place === 'fridge';
   const f = cold && frozen.trim() !== '' ? num(frozen) : undefined;
-  const ok = !!d.name.trim() && Number.isFinite(n) && (d.place === 'ac' ? n > 0 : n >= 0) && (f === undefined || f >= 0);
+  const m = d.place !== 'ac' && min.trim() !== '' ? num(min) : undefined;
+  const ok = (m === undefined || m >= 0) && !!d.name.trim() && Number.isFinite(n) && (d.place === 'ac' ? n > 0 : n >= 0) && (f === undefined || f >= 0);
   const save = () =>
     saveGrocery({
       ...d,
       name: d.name.trim(),
       size: d.size?.trim() || undefined,
       qty: tidy(n),
-      min: d.min === undefined ? undefined : counted(item) === 'packs' ? tidy((d.min / pack(item)) * pack(d)) : d.min,
+      min: m === undefined ? undefined : m === item.min && counted(item) === 'packs' ? tidy((m / pack(item)) * pack(d)) : tidy(m),
       frozen: f === undefined ? undefined : tidy(f),
       low: cold ? d.low || undefined : undefined,
       bb: d.bb || undefined,
@@ -435,6 +468,11 @@ function GroceryEditor({ state, item, onClose, onNext }: { state: State; item: G
       {cold && (
         <Field label="Reserve in the freezer (optional)">
           <input class="input" inputMode="decimal" value={frozen} onInput={(e) => setFrozen(val(e))} />
+        </Field>
+      )}
+      {d.place !== 'ac' && (
+        <Field label={`Minimum${pack(d) > 1 ? ', in units' : ''} (optional)`} hint="Below it, it goes on the shopping list. Empty: when it is finished.">
+          <input class="input" inputMode="decimal" value={min} onInput={(e) => setMin(val(e))} />
         </Field>
       )}
       {cold && (
