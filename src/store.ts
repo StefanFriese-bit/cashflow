@@ -2,15 +2,19 @@ import { useEffect, useReducer } from 'preact/hooks';
 import { merge, sameContent, upgrade } from './engine/merge';
 import type { Balance, CollectionName, Goal, GroceryItem, Item, Loan, Note, Occ, Override, Repayment, SavingsMove, Settings, State } from './engine/types';
 import { emptyState } from './engine/types';
-import { readFile, writeFile, SyncError, type Conn } from './sync/github';
+import { familyPage } from './mode';
+import { GROCERY_REPO, readFile, writeFile, SyncError, type Conn } from './sync/github';
 import { todayUK } from './engine/dates';
 import { twinRepayment } from './engine/plan';
 
-const K_STATE = 'cashflow-state-v1';
-const K_DIRTY = 'cashflow-dirty';
-const K_CONN = 'cashflow-conn';
-const K_ME = 'cashflow-me';
+// both pages live at one address, so each keeps its own things under its own name
+const K = familyPage ? 'groceries' : 'cashflow';
+const K_STATE = `${K}-state-v1`;
+const K_DIRTY = `${K}-dirty`;
+const K_CONN = `${K}-conn`;
+const K_ME = `${K}-me`;
 export const DATA_PATH = 'data.json';
+export const GROCERY_PATH = 'groceries.json';
 
 function lsGet(k: string): string | null {
   try {
@@ -55,8 +59,10 @@ function save() {
 export function useStore(): State {
   const [, bump] = useReducer((x: number) => x + 1, 0);
   const force = () => bump(undefined as never);
+  const drawn = state;
   useEffect(() => {
     listeners.add(force);
+    if (state !== drawn) force(); // changed between drawing and listening
     return () => void listeners.delete(force);
   }, []);
   return state;
@@ -70,7 +76,9 @@ export function replaceState(s: State, markDirty = true) {
   else emit();
 }
 
+let changes = 0;
 function touch() {
+  changes++;
   dirty = true;
   lsSet(K_DIRTY, '1');
   emit();
@@ -204,7 +212,6 @@ export type SyncStatus =
   | { kind: 'error'; message: string; status?: number };
 
 let status: SyncStatus = { kind: 'off' };
-let sha: string | null = null;
 const statusListeners = new Set<() => void>();
 export function syncStatus(): SyncStatus {
   return status;
@@ -217,8 +224,10 @@ function setStatus(s: SyncStatus) {
 export function useSyncStatus(): SyncStatus {
   const [, bump] = useReducer((x: number) => x + 1, 0);
   const force = () => bump(undefined as never);
+  const drawn = status;
   useEffect(() => {
     statusListeners.add(force);
+    if (status !== drawn) force();
     return () => void statusListeners.delete(force);
   }, []);
   return status;
@@ -236,7 +245,7 @@ export function getConn(): Conn | null {
 }
 export function setConn(c: Conn | null) {
   lsSet(K_CONN, c ? JSON.stringify(c) : null);
-  sha = null;
+  familyStore = 'unknown';
   setStatus(c ? { kind: 'syncing' } : { kind: 'off' });
   if (c) void syncNow();
 }
@@ -268,38 +277,72 @@ export function syncNow(fetcher: typeof fetch = fetch): Promise<void> {
   return running;
 }
 
+/** The groceries and nothing else: all that is ever written to, or taken from, the store the family can open. */
+const groceriesOnly = (s: State): State => ({ ...emptyState(0), groceries: s.groceries });
+
+/** One file in step with this device. False: others kept saving in between. */
+async function syncFile(conn: Conn, path: string, part: (s: State) => State, text: (s: State) => string, note: string, fetcher: typeof fetch): Promise<boolean> {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const remoteFile = await readFile(conn, path, fetcher);
+    const remote = part(remoteFile ? upgrade(JSON.parse(remoteFile.text)) : emptyState(0));
+    const mergedState = merge(state, remote);
+    if (!sameContent(mergedState, state)) {
+      state = mergedState;
+      save();
+      emit();
+    }
+    const mine = part(mergedState);
+    if (remoteFile && sameContent(mine, remote)) return true;
+    const res = await writeFile(conn, path, text(mine), remoteFile?.sha ?? null, `${note} (${todayUK()})`, fetcher);
+    if (res !== 'conflict') return true;
+  }
+  return false;
+}
+const syncGroceries = (conn: Conn, fetcher: typeof fetch) =>
+  syncFile(conn, GROCERY_PATH, groceriesOnly, (s) => JSON.stringify({ v: 1, groceries: s.groceries }, null, 1), 'Groceries', fetcher);
+
+/** LifeLine's own key and the groceries store: unknown until tried, and not tried again all day when it cannot see it. */
+let familyStore: 'unknown' | 'yes' | 'no' = 'unknown';
+export const familyStoreState = () => familyStore;
+export function retryFamilyStore(): Promise<void> {
+  familyStore = 'unknown';
+  return syncNow();
+}
+
 async function syncOnce(fetcher: typeof fetch) {
   const conn = getConn();
   if (!conn) return setStatus({ kind: 'off' });
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return setStatus({ kind: 'offline', at: status.kind === 'ok' ? status.at : undefined });
   setStatus({ kind: 'syncing' });
+  const before = changes;
   try {
-    for (let attempt = 0; attempt < 4; attempt++) {
-      const remoteFile = await readFile(conn, DATA_PATH, fetcher);
-      const remote = remoteFile ? upgrade(JSON.parse(remoteFile.text)) : emptyState(0);
-      sha = remoteFile?.sha ?? null;
-      const mergedState = merge(state, remote);
-      const localChanged = !sameContent(mergedState, state);
-      if (localChanged) {
-        state = mergedState;
-        save();
-        emit();
-      }
-      if (sameContent(mergedState, remote)) {
-        dirty = false;
-        lsSet(K_DIRTY, null);
-        return setStatus({ kind: 'ok', at: Date.now() });
-      }
+    let ok: boolean;
+    if (familyPage) ok = await syncGroceries(conn, fetcher);
+    else {
+      const shared = async () => {
+        if (familyStore === 'no') return;
+        try {
+          await syncGroceries({ ...conn, repo: GROCERY_REPO }, fetcher);
+          familyStore = 'yes';
+        } catch (e) {
+          // the plan itself is saved all the same; only a key that cannot see the store stops the trying
+          if (!(e instanceof SyncError)) throw e;
+          if ([401, 403, 404].includes(e.status)) familyStore = 'no';
+        }
+      };
+      await shared();
+      const had = state.groceries;
       const who = state.people[me() || '']?.name || 'someone';
-      const res = await writeFile(conn, DATA_PATH, JSON.stringify(mergedState, null, 1), sha, `Update by ${who} (${todayUK()})`, fetcher);
-      if (res !== 'conflict') {
-        sha = res;
-        dirty = false;
-        lsSet(K_DIRTY, null);
-        return setStatus({ kind: 'ok', at: Date.now() });
-      }
+      ok = await syncFile(conn, DATA_PATH, (s) => s, (s) => JSON.stringify(s, null, 1), `Update by ${who}`, fetcher);
+      if (state.groceries !== had) await shared(); // the plan brought something new: on to the family as well
     }
-    setStatus({ kind: 'error', message: 'Could not save after several tries — will try again shortly.' });
+    if (!ok) return setStatus({ kind: 'error', message: 'Could not save after several tries — will try again shortly.' });
+    if (changes === before) {
+      // nothing changed here while it was saving; else the next round, already planned, saves that
+      dirty = false;
+      lsSet(K_DIRTY, null);
+    }
+    setStatus({ kind: 'ok', at: Date.now() });
   } catch (e) {
     if (e instanceof SyncError) setStatus({ kind: 'error', message: e.message, status: e.status });
     else setStatus({ kind: 'offline', at: status.kind === 'ok' ? status.at : undefined });
@@ -326,7 +369,7 @@ export function startSyncLoop() {
 // test hook
 export function __resetForTests(s: State = emptyState(0)) {
   state = s;
-  sha = null;
+  familyStore = 'unknown';
   dirty = false;
   status = { kind: 'off' };
 }

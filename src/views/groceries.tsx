@@ -2,12 +2,12 @@
 // Apocalypse Cupboard has best-before dates, and says two months ahead what to use. Anything moves to any other
 // place (it asks how many), and the fridge says when to take one out. Kept apart from the cash flow.
 import { useState } from 'preact/hooks';
-import type { Nav } from '../app';
 import { short } from '../engine/dates';
-import { ALARM_MONTHS, PLACES, held, leftText, move, needsOut, pack, packText, stage, stock, tidy, withHeld, type Stage } from '../engine/groceries';
+import { ALARM_MONTHS, PLACES, held, leftText, move, needsOut, pack, packText, show, stage, stock, tidy, withHeld, type Stage } from '../engine/groceries';
 import type { GroceryItem, GroceryPlace, State } from '../engine/types';
 import { deleteGrocery, newId, saveGrocery } from '../store';
 import { Field, Icon, Seg, Sheet } from '../ui';
+import { Changes } from './changes';
 
 const val = (e: Event) => (e.target as HTMLInputElement).value;
 const BANDS: { v: Stage; label: string }[] = [
@@ -33,7 +33,25 @@ const TABS = PLACES.map((p) => ({
 
 const blank = (place: GroceryPlace): GroceryItem => ({ id: newId('gr'), place, name: '', qty: 1, u: 0 });
 
-export function Groceries({ state, today, nav, section }: { state: State; today: string; nav: Nav; section?: string }) {
+type Tab = GroceryPlace | 'changes';
+const CHANGES: { v: Tab; label: string } = { v: 'changes', label: 'Changes' };
+/** The family's page opens on Changes, so there it comes first. */
+export const firstTab = (family?: boolean): Tab => (family ? 'changes' : 'fridge');
+
+export function Groceries({ state, today, section, onTab, family }: { state: State; today: string; section?: string; onTab: (tab: Tab) => void; family?: boolean }) {
+  const tab = (section || firstTab(family)) as Tab;
+  return (
+    <div>
+      <h1 class="title">Groceries</h1>
+      <div class="travel-seg gr-seg gr-tabs">
+        <Seg<Tab> full value={tab === 'changes' ? tab : PLACES.find((p) => p.v === tab)?.v || 'fridge'} options={family ? [CHANGES, ...TABS] : [...TABS, CHANGES]} onChange={onTab} />
+      </div>
+      {tab === 'changes' ? <Changes state={state} onTab={onTab} /> : <Stock key={tab} state={state} today={today} section={tab} />}
+    </div>
+  );
+}
+
+function Stock({ state, today, section }: { state: State; today: string; section?: string }) {
   const at = PLACES.find((p) => p.v === section) || PLACES[0];
   const [open, setOpen] = useState<GroceryItem | null>(null);
   const [moving, setMoving] = useState<{ id: string; to: GroceryPlace } | null>(null);
@@ -63,7 +81,7 @@ export function Groceries({ state, today, nav, section }: { state: State; today:
       <MoveTo item={x} at={at.v} disabled={held(x, at.v) <= 0} onPick={(to) => pick(x, to)} />
     );
   /** The same thing in the other cold place, said under its name. */
-  const other = (x: GroceryItem) => (x.place !== 'fridge' ? '' : fridge ? (x.frozen ? `${x.frozen} in the freezer` : '') : `${x.qty} in the fridge`);
+  const other = (x: GroceryItem) => (x.place !== 'fridge' ? '' : fridge ? (x.frozen ? `${show(x.frozen)} in the freezer` : '') : `${show(x.qty)} in the fridge`);
   const row = (x: GroceryItem) => (
     <tr key={x.id} data-grocery={x.id}>
       <th scope="row">
@@ -94,7 +112,7 @@ export function Groceries({ state, today, nav, section }: { state: State; today:
           <button aria-label={`One less ${x.name}`} disabled={held(x, at.v) <= 0} onClick={() => less(x)}>
             −
           </button>
-          <b class={held(x, at.v) <= 0 ? 'out' : ''}>{held(x, at.v)}</b>
+          <b class={held(x, at.v) <= 0 ? 'out' : ''}>{show(held(x, at.v))}</b>
           <button aria-label={`One more ${x.name}`} onClick={() => saveGrocery(withHeld(x, at.v, held(x, at.v) + 1))}>
             +
           </button>
@@ -106,11 +124,6 @@ export function Groceries({ state, today, nav, section }: { state: State; today:
 
   return (
     <div>
-      <h1 class="title">Groceries</h1>
-      <div class="travel-seg gr-seg">
-        <Seg<GroceryPlace> full value={at.v} options={TABS} onChange={(s) => nav.go('groceries', s === 'fridge' ? undefined : { s })} />
-      </div>
-
       <button class="btn primary small" onClick={() => setOpen(blank(at.v))}>
         <Icon name="plus" /> Add an item
       </button>
@@ -219,7 +232,7 @@ function MoveSheet({ item, here, from, to, onMove, onClose }: { item: GroceryIte
   return (
     <Sheet title={`Move to ${the(to)}`} onClose={onClose}>
       <p class="move-ask">
-        <b>{item.name}</b>: {here} in {the(from)}.{here > 1 && ' How many move?'}
+        <b>{item.name}</b>: {show(here)} in {the(from)}.{here > 1 && ' How many move?'}
       </p>
       {to === 'ac' && (
         <Field label="Best before" hint={bb ? undefined : 'No date filled in yet. Without one there is no alarm.'}>
@@ -236,7 +249,7 @@ function MoveSheet({ item, here, from, to, onMove, onClose }: { item: GroceryIte
         </div>
       )}
       <button class="btn primary block" onClick={() => go(here)}>
-        {here > 1 ? `All ${here}` : 'Move it'}
+        {here > 1 ? `All ${show(here)}` : 'Move it'}
       </button>
       {(per > 1 || here > 12) && (
         <div class="move-other">

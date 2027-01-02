@@ -3,16 +3,20 @@ import { b64decode, b64encode } from '../src/sync/github';
 import { fixture } from './fixture';
 
 // a tiny stand-in for GitHub's file API: one repo, files with a version (sha)
-function fakeGitHub() {
-  const files = new Map<string, { text: string; sha: string }>();
+function fakeGitHub(grocery: Map<string, { text: string; sha: string }> | null = null) {
+  const plan = new Map<string, { text: string; sha: string }>();
+  const files = plan;
   let n = 0;
   const log: string[] = [];
   let interfere: (() => void) | null = null;
   const fetcher = (async (url: string, init?: RequestInit) => {
     const path = new URL(url).pathname.replace(/^\/repos\/[^/]+\/[^/]+\/?/, '').replace(/^contents\//, '');
     const method = init?.method || 'GET';
-    log.push(`${method} ${path}`);
+    const inGrocery = new URL(url).pathname.includes('/cashflow-groceries');
+    const files = inGrocery ? grocery : plan;
+    if (!inGrocery) log.push(`${method} ${path}`);
     const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+    if (!files) return json(404, {}); // what GitHub says of a store the key cannot see
     if (path === '') return json(200, { private: true });
     if (method === 'GET') {
       const f = files.get(path);
@@ -98,5 +102,51 @@ describe('sync with the private store', () => {
     const st = store.syncStatus();
     expect(st.kind).toBe('error');
     expect(st.kind === 'error' && st.message).toMatch(/refused/);
+  });
+
+  test('the family’s store gets the groceries and nothing else; what the family uses comes back into the plan', async () => {
+    const grocery = new Map<string, { text: string; sha: string }>();
+    const gh = fakeGitHub(grocery);
+    const plan = fixture(5);
+    plan.groceries = { m: { id: 'm', place: 'fridge', name: 'Milk', qty: 2, u: 5 } };
+    gh.put('data.json', JSON.stringify(plan));
+    const store = await import('../src/store');
+    store.__resetForTests();
+    localStorage.setItem('cashflow-conn', JSON.stringify({ owner: 'o', repo: 'r', token: 't' }));
+    await store.syncNow(gh.fetcher); // one round, on a device that starts empty
+    const file = JSON.parse(grocery.get('groceries.json')!.text);
+    expect(Object.keys(file)).toEqual(['v', 'groceries']);
+    expect(Object.keys(file.groceries)).toEqual(['m']);
+    expect(grocery.size).toBe(1);
+    expect(store.familyStoreState()).toBe('yes');
+    // the family finishes one
+    file.groceries.m = { ...file.groceries.m, qty: 1, u: Date.now() + 5 };
+    // even a store somebody tampered with brings in groceries only
+    file.items = { bad: { id: 'bad', name: 'Not ours', u: Date.now() + 5 } };
+    grocery.set('groceries.json', { text: JSON.stringify(file), sha: 'x1' });
+    await store.syncNow(gh.fetcher);
+    expect(store.getState().groceries.m.qty).toBe(1);
+    expect(store.getState().items.bad).toBeUndefined();
+    const saved = JSON.parse(gh.files.get('data.json')!.text);
+    expect(saved.groceries.m.qty).toBe(1);
+    expect(saved.items.rent.amount).toBe(1200);
+  });
+
+  test('no family store yet: the plan saves as before, and it is not asked for again and again', async () => {
+    const gh = fakeGitHub(null);
+    gh.put('data.json', JSON.stringify(fixture(5)));
+    const store = await import('../src/store');
+    store.__resetForTests();
+    localStorage.setItem('cashflow-conn', JSON.stringify({ owner: 'o', repo: 'r', token: 't' }));
+    let asks = 0;
+    const f = ((u: string, i?: RequestInit) => {
+      if (u.includes('cashflow-groceries/contents')) asks++;
+      return gh.fetcher(u, i);
+    }) as typeof fetch;
+    await store.syncNow(f);
+    await store.syncNow(f);
+    expect(store.syncStatus().kind).toBe('ok');
+    expect(store.familyStoreState()).toBe('no');
+    expect(asks).toBe(1);
   });
 });

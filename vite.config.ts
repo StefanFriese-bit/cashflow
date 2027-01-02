@@ -1,10 +1,18 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import preact from '@preact/preset-vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+/** The family's icon must open the family's page. LifeLine's app card says "open LifeLine", so it is left off that page:
+ *  the phone then saves the address the page was opened with, its key included. */
+const noAppCard: Plugin = {
+  name: 'groceries-no-app-card',
+  enforce: 'post',
+  transformIndexHtml: { order: 'post', handler: (html, ctx) => (ctx.path.includes('groceries') ? html.replace(/<link rel="manifest"[^>]*>/g, '') : html) },
+};
+
 export default defineConfig({
   base: '/cashflow/',
-  build: { target: ['es2020', 'safari15'] },
+  build: { target: ['es2020', 'safari15'], rollupOptions: { input: { main: 'index.html', groceries: 'groceries/index.html' } } },
   define: { __BUILD_DATE__: JSON.stringify(new Date().toISOString().slice(0, 10)) },
   plugins: [
     preact(),
@@ -33,5 +41,6 @@ export default defineConfig({
         ],
       },
     }),
+    noAppCard,
   ],
 });

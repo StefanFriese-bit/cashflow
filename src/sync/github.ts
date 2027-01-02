@@ -13,6 +13,12 @@ export class SyncError extends Error {
   }
 }
 
+export const OWNER = 'StefanFriese-bit';
+/** The whole plan. */
+export const PLAN_REPO = 'cashflow-data';
+/** The groceries alone: the only store the family's link can open. */
+export const GROCERY_REPO = 'cashflow-groceries';
+
 const API = 'https://api.github.com';
 
 function headers(c: Conn): HeadersInit {
@@ -40,6 +46,14 @@ function explain(status: number): string {
   if (status === 403) return 'The access key is not allowed to read and write this store.';
   if (status === 404) return 'The private store was not found (or the key cannot see it).';
   return `GitHub answered ${status}.`;
+}
+
+/** Can this key see that store? */
+export async function canSee(c: Conn, fetcher = fetch): Promise<boolean> {
+  const r = await fetcher(`${API}/repos/${c.owner}/${c.repo}`, { headers: headers(c), cache: 'no-store' });
+  if (r.ok) return true;
+  if (r.status === 404 || r.status === 403) return false;
+  throw new SyncError(r.status, explain(r.status));
 }
 
 export async function readFile(c: Conn, path: string, fetcher = fetch): Promise<{ text: string; sha: string } | null> {

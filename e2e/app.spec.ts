@@ -117,6 +117,7 @@ test('sync: connecting loads the shared plan, a change is saved back', async ({ 
   let puts = 0;
   await page.route('https://api.github.com/**', async (route) => {
     const req = route.request();
+    if (req.url().includes('/cashflow-groceries')) return route.fulfill({ status: 404, json: {} }); // the family's store: not set up
     const path = new URL(req.url()).pathname.replace(/^\/repos\/[^/]+\/[^/]+\/?(contents\/)?/, '');
     if (req.method() === 'GET') {
       if (path === '') return route.fulfill({ json: { private: true } });

@@ -89,8 +89,69 @@ export function move(state: State, x: GroceryItem, from: GroceryPlace, to: Groce
   return hit.id === src.id ? [hit] : [src, hit];
 }
 
-/** Out or low in the fridge, with some in the freezer. */
-export const needsOut = (x: GroceryItem): boolean => x.place === 'fridge' && (x.frozen || 0) > 0 && x.qty <= (x.low || 0);
+// ---------------- used up (the Changes page, Stefan 02/01/2027) ----------------
+
+/** 2.5 = "2½": two, one of them half full. */
+export function show(n: number): string {
+  const whole = Math.floor(n);
+  const part = ({ 0.25: '¼', 0.5: '½', 0.75: '¾' } as Record<number, string>)[tidy(n - whole)];
+  return part ? `${whole || ''}${part}` : String(tidy(n));
+}
+
+/** That many finished. An open one counts as the first of them: 2½ milks, one finished = 2. */
+export function finish(n: number, many: number): number {
+  const open = n - Math.floor(n) > 0.001;
+  return Math.max(0, tidy(open ? Math.floor(n) - (many - 1) : n - many));
+}
+
+/** One is open, with this much left in it (½ or ¼). Things sold in packs: that much of a pack, in single things. */
+export function opened(n: number, left: number, per?: number): number {
+  const unit = pack({ per });
+  const full = Math.floor(n / unit);
+  const others = n - full * unit > 0.001 ? full : Math.max(0, full - 1);
+  return tidy(others * unit + (unit > 1 ? Math.max(1, Math.round(unit * left)) : left));
+}
+
+/** The line with its new number. The last one of the reserve used: the line goes, and its alarm with it. */
+export function used(x: GroceryItem, place: GroceryPlace, n: number): GroceryItem {
+  return place === 'ac' && n <= 0 ? { ...x, del: true } : withHeld(x, place, n);
+}
+
+export interface Found {
+  item: GroceryItem;
+  place: GroceryPlace;
+}
+/** What you type, as you type it: names with a word starting with it first, then names holding it anywhere. */
+export function find(state: State, text: string, place?: GroceryPlace): Found[] {
+  const words = text.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const rank = (x: GroceryItem) => {
+    const t = `${x.name} ${x.size || ''}`.toLowerCase();
+    if (!words.every((w) => t.includes(w))) return 9;
+    if (!words.length || t.startsWith(words[0])) return 0;
+    return words.every((w) => ` ${t}`.includes(` ${w}`)) ? 1 : 2;
+  };
+  const at = PLACES.map((p) => p.v).filter((p) => !place || p === place);
+  return at
+    .flatMap((p) => stock(state, p).map((item) => ({ item, place: p, r: rank(item) })))
+    .filter((f) => f.r < 9)
+    .sort((a, b) => a.r - b.r || byName(a.item, b.item))
+    .map(({ item, place: p }) => ({ item, place: p }));
+}
+
+/** On the grocery list: what somebody asked for, and what has run out (the reserve is only a store, so not that). */
+export const asked = (state: State): GroceryItem[] => stock(state, 'buy');
+export const ranOut = (state: State): GroceryItem[] =>
+  live(state.groceries)
+    .filter((x) => x.place !== 'ac' && x.place !== 'buy' && x.qty <= 0 && !x.frozen)
+    .sort(byName);
+/** Asked for twice: one line, with both counted. */
+export function ask(state: State, name: string, qty: number, freshId: string): GroceryItem {
+  const there = asked(state).find((x) => x.name.trim().toLowerCase() === name.trim().toLowerCase());
+  return there ? { ...there, qty: tidy(there.qty + qty) } : { id: freshId, place: 'buy', name: name.trim(), qty, u: 0 };
+}
+
+/** Out or low in the fridge (a quarter left is low), with some in the freezer. */
+export const needsOut = (x: GroceryItem): boolean => x.place === 'fridge' && (x.frozen || 0) > 0 && x.qty <= Math.max(x.low || 0, 0.25);
 export const takeOut = (state: State): GroceryItem[] => stock(state, 'fridge').filter(needsOut);
 
 /** What is in the reserve and needs using now: inside the two months, or already past its date. */

@@ -7,29 +7,10 @@ import { live } from '../engine/types';
 import { disablePush, enablePush, isHomeScreenApp, isIOS, pushState, pushSupported, testNotification } from '../push';
 import { getConn, me, replaceState, saveSettings, setConn, setMe, syncNow, useSyncStatus } from '../store';
 import { merge } from '../engine/merge';
+import { OWNER, PLAN_REPO } from '../sync/github';
 import { Banner, Field, Icon, Seg, Switch } from '../ui';
-
-const OWNER = 'StefanFriese-bit';
-const REPO = 'cashflow-data';
-
-export function SyncLine() {
-  const st = useSyncStatus();
-  const text =
-    st.kind === 'off'
-      ? 'Not connected — only on this device'
-      : st.kind === 'syncing'
-        ? 'Saving…'
-        : st.kind === 'ok'
-          ? 'Saved — in step with every device'
-          : st.kind === 'offline'
-            ? 'Offline — saves when back online'
-            : st.message;
-  return (
-    <button class={`syncdot ${st.kind}`} onClick={() => void syncNow()} title="Tap to sync now">
-      <i /> {text}
-    </button>
-  );
-}
+import { FamilyLink } from './familylink';
+import { SyncLine } from './syncline';
 
 function download(name: string, text: string, type: string) {
   const a = document.createElement('a');
@@ -62,7 +43,7 @@ export function Settings({ state }: { state: State }) {
   const st = useSyncStatus();
   const [token, setToken] = useState('');
   const [owner, setOwner] = useState(conn?.owner || OWNER);
-  const [repo, setRepo] = useState(conn?.repo || REPO);
+  const [repo, setRepo] = useState(conn?.repo || PLAN_REPO);
   const [push, setPush] = useState(pushState());
   const [pushMsg, setPushMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -142,6 +123,8 @@ export function Settings({ state }: { state: State }) {
               </>
             )}
           </div>
+
+          {conn && <FamilyLink />}
 
           <h2 class="section">Notifications</h2>
           <div class="card">

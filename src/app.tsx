@@ -182,7 +182,7 @@ export function App() {
         {route === 'us' && <Compare state={state} today={today} nav={nav} />}
         {route === 'loans' && <Loans state={state} today={today} nav={nav} />}
         {route === 'travel' && <Travel state={state} today={today} nav={nav} section={params.s} />}
-        {route === 'groceries' && <Groceries state={state} today={today} nav={nav} section={params.s} />}
+        {route === 'groceries' && <Groceries state={state} today={today} section={params.s} onTab={(s) => nav.go('groceries', s === 'fridge' ? undefined : { s })} />}
         {route === 'settings' && <Settings state={state} />}
       </main>
 
