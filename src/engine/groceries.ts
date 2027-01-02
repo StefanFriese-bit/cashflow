@@ -40,23 +40,35 @@ export function stock(state: State, place: GroceryPlace): GroceryItem[] {
 /** Half a pack or a typing slip never leaves a long tail of decimals. */
 export const tidy = (n: number) => Math.round(n * 100) / 100;
 
+/** One pack of it, in single things. */
+export const pack = (x: Pick<GroceryItem, 'per'>): number => (x.per && x.per > 1 ? x.per : 1);
+
+/** 110 bags of 22 = "5 packs of 22"; 91 = "4 packs of 22 + 3". Less than a pack, or not sold in packs: nothing, or "packs of 22". */
+export function packText(n: number, per?: number): string {
+  if (!per || per <= 1) return '';
+  const full = Math.floor(n / per);
+  const loose = tidy(n - full * per);
+  if (!full) return `packs of ${per}`;
+  return `${full} pack${full === 1 ? '' : 's'} of ${per}${loose ? ` + ${loose}` : ''}`;
+}
+
 /** How many of it are in this place: a fridge item's freezer count is its reserve. */
 export const held = (x: GroceryItem, place: GroceryPlace): number => (place === 'freezer' && x.place === 'fridge' ? x.frozen || 0 : x.qty);
 export const withHeld = (x: GroceryItem, place: GroceryPlace, n: number): GroceryItem =>
   place === 'freezer' && x.place === 'fridge' ? { ...x, frozen: tidy(n) } : { ...x, qty: tidy(n) };
 
-/** Packs from the fridge to the freezer. All of them moved: it lives in the freezer now, and nothing asks for it back. */
-export function toFreezer(x: GroceryItem, packs = 1): GroceryItem {
-  const n = Math.min(packs, x.qty);
+/** From the fridge to the freezer, one or as many as said. All of them moved: it lives in the freezer now, and nothing asks for it back. */
+export function toFreezer(x: GroceryItem, many = 1): GroceryItem {
+  const n = Math.min(many, x.qty);
   const frozen = tidy((x.frozen || 0) + n);
   const qty = tidy(x.qty - n);
   return qty > 0 ? { ...x, qty, frozen } : { ...x, place: 'freezer', qty: frozen, frozen: undefined };
 }
 
-/** Packs from the freezer to the fridge. */
-export function toFridge(x: GroceryItem, packs = 1): GroceryItem {
+/** From the freezer to the fridge. */
+export function toFridge(x: GroceryItem, many = 1): GroceryItem {
   const inFreezer = held(x, 'freezer');
-  const n = Math.min(packs, inFreezer);
+  const n = Math.min(many, inFreezer);
   const rest = tidy(inFreezer - n);
   return { ...x, place: 'fridge', qty: tidy((x.place === 'fridge' ? x.qty : 0) + n), frozen: rest > 0 ? rest : undefined };
 }

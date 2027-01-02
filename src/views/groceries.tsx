@@ -4,7 +4,7 @@
 import { useState } from 'preact/hooks';
 import type { Nav } from '../app';
 import { short } from '../engine/dates';
-import { ALARM_MONTHS, PLACES, held, leftText, needsOut, stage, stock, tidy, toFreezer, toFridge, withHeld, type Stage } from '../engine/groceries';
+import { ALARM_MONTHS, PLACES, held, leftText, needsOut, pack, packText, stage, stock, tidy, toFreezer, toFridge, withHeld, type Stage } from '../engine/groceries';
 import type { GroceryItem, GroceryPlace, State } from '../engine/types';
 import { deleteGrocery, newId, saveGrocery } from '../store';
 import { Field, Icon, Seg, Sheet } from '../ui';
@@ -63,6 +63,7 @@ export function Groceries({ state, today, nav, section }: { state: State; today:
           <span>
             {x.name}
             {x.size && <small>{x.size}</small>}
+            {packText(held(x, at.v), x.per) && <small>{packText(held(x, at.v), x.per)}</small>}
             {moves && other(x) && <small>{other(x)}</small>}
           </span>
         </button>
@@ -82,7 +83,7 @@ export function Groceries({ state, today, nav, section }: { state: State; today:
       {moves && (
         <td class="move">
           {fridge && needsOut(x) ? (
-            <button class="btn small primary" aria-label={`Take one ${x.name} out of the freezer`} onClick={() => saveGrocery(toFridge(x))}>
+            <button class="btn small primary" aria-label={`Take one ${x.name} out of the freezer`} onClick={() => saveGrocery(toFridge(x, pack(x)))}>
               Take out
             </button>
           ) : (
@@ -179,9 +180,12 @@ export function Groceries({ state, today, nav, section }: { state: State; today:
   );
 }
 
-/** One tap on a number moves that many; the last button moves the lot. */
+/** One tap on a number moves that many, in whole packs where it comes in packs; the last button moves the lot. */
 function MoveSheet({ item, here, from, to, onMove, onClose }: { item: GroceryItem; here: number; from: string; to: string; onMove: (n: number) => void; onClose: () => void }) {
-  const some = Array.from({ length: Math.min(11, Math.ceil(here) - 1) }, (_, i) => i + 1);
+  const [other, setOther] = useState('');
+  const per = here > pack(item) ? pack(item) : 1;
+  const some = Array.from({ length: Math.min(per > 1 ? 7 : 11, Math.ceil(here / per) - 1) }, (_, i) => i + 1);
+  const n = Number(other.replace(',', '.'));
   return (
     <Sheet title={`Move to the ${to}`} onClose={onClose}>
       <p class="move-ask">
@@ -189,14 +193,24 @@ function MoveSheet({ item, here, from, to, onMove, onClose }: { item: GroceryIte
       </p>
       <div class="move-some">
         {some.map((n) => (
-          <button key={n} class="btn" aria-label={`Move ${n}`} onClick={() => onMove(n)}>
-            {n}
+          <button key={n} class="btn" aria-label={`Move ${n * per}`} onClick={() => onMove(n * per)}>
+            {per > 1 ? `${n} pack${n === 1 ? '' : 's'}` : n}
           </button>
         ))}
       </div>
       <button class="btn primary block" onClick={() => onMove(here)}>
         All {here}
       </button>
+      {(per > 1 || here > 12) && (
+        <div class="move-other">
+          <Field label="Or another number">
+            <input class="input" inputMode="decimal" value={other} onInput={(e) => setOther(val(e))} />
+          </Field>
+          <button class="btn" disabled={!(n > 0 && n <= here)} onClick={() => onMove(tidy(n))}>
+            Move
+          </button>
+        </div>
+      )}
     </Sheet>
   );
 }
@@ -220,6 +234,7 @@ function GroceryEditor({ state, item, onClose, onNext }: { state: State; item: G
       frozen: f === undefined ? undefined : tidy(f),
       low: cold ? d.low || undefined : undefined,
       bb: d.bb || undefined,
+      per: pack(d) > 1 ? d.per : undefined,
     });
   /** Out of the fridge altogether: the freezer's packs go along, so none drop off the list. Back again: as it was. */
   const keepIn = (place: GroceryPlace) => {
@@ -246,7 +261,10 @@ function GroceryEditor({ state, item, onClose, onNext }: { state: State; item: G
       <Field label="Size (optional)">
         <input class="input" value={d.size || ''} placeholder="e.g. 400 g tin" autoComplete="off" onInput={(e) => setD({ ...d, size: val(e) })} />
       </Field>
-      <Field label={cold ? 'In the fridge' : 'How many'}>
+      <Field label="Units in one pack (optional)" hint="Bags, batteries, eggs: then the numbers below are single ones.">
+        <input class="input" inputMode="numeric" value={d.per ? String(d.per) : ''} onInput={(e) => setD({ ...d, per: Math.floor(Number(val(e))) || undefined })} />
+      </Field>
+      <Field label={cold ? 'In the fridge' : 'How many'} hint={Number.isFinite(n) ? packText(n, d.per) : undefined}>
         <input class="input" inputMode="decimal" value={qty} onInput={(e) => setQty(val(e))} />
       </Field>
       {cold && (

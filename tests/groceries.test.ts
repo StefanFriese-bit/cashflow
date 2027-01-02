@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { alarmFrom, groceryNotice, held, leftText, needsOut, stage, stock, takeOut, toFreezer, toFridge, toUse, withHeld } from '../src/engine/groceries';
+import { alarmFrom, groceryNotice, held, leftText, needsOut, pack, packText, stage, stock, takeOut, toFreezer, toFridge, toUse, withHeld } from '../src/engine/groceries';
 import { merge, upgrade } from '../src/engine/merge';
 import { morningMessage } from '../src/engine/remind';
 import { emptyState, type GroceryItem } from '../src/engine/types';
@@ -124,4 +124,21 @@ describe('fridge and freezer', () => {
     expect(takeOut(s)).toEqual([]);
     expect(groceryNotice(s, '2026-12-22')).toBeNull();
   });
+});
+
+test('single things, and how many packs that is', () => {
+  expect([packText(110, 22), packText(91, 22), packText(22, 22), packText(3, 22), packText(0, 22), packText(5), packText(5, 1)]).toEqual([
+    '5 packs of 22',
+    '4 packs of 22 + 3',
+    '1 pack of 22',
+    'packs of 22',
+    'packs of 22',
+    '',
+    '',
+  ]);
+  expect([pack({ per: 8 }), pack({}), pack({ per: 1 })]).toEqual([8, 1, 1]);
+  // the alert takes a whole pack out, or what is left of one
+  const s = (frozen: number): GroceryItem => ({ id: 's', place: 'fridge', name: 'Sausages', qty: 0, frozen, per: 8, u: 1 });
+  const out = (x: GroceryItem) => toFridge(x, pack(x));
+  expect([out(s(16)).qty, out(s(16)).frozen, out(s(5)).qty, out(s(5)).frozen]).toEqual([8, 8, 5, undefined]);
 });

@@ -214,7 +214,8 @@ export interface GroceryItem extends Rec {
   place: GroceryPlace;
   name: string;
   size?: string; // as on the pack, e.g. "400 g tin"
-  qty: number; // how many in its place
+  qty: number; // how many in its place: single things (bags, batteries, eggs), never packs of them
+  per?: number; // how many come in one pack, when it is sold in packs: 22 bags
   frozen?: number; // fridge items only: the reserve of the same thing in the freezer
   low?: number; // fridge items only: say "take one out" when the fridge is down to this many (unset = 0, finished)
   bb?: ISODate; // best before

@@ -464,3 +464,47 @@ test('groceries: butter to the freezer and back, and the word to take one out', 
   await page.getByRole('tab', { name: 'Fridge' }).click();
   await expect(page.locator('[data-band="out"]')).toContainText('4 in the freezer');
 });
+
+test('groceries: single things counted, moved in whole packs', async ({ page }) => {
+  page.on('dialog', (d) => d.accept());
+  const s = withGroceries();
+  s.groceries = {
+    s: { id: 's', place: 'fridge', name: 'Vegetarian sausages', qty: 24, per: 8, u: 1 },
+    l: { id: 'l', place: 'household', name: 'Bin liners, extra long', qty: 110, per: 22, u: 1 },
+  };
+  await open(page, '2027-01-02T09:00:00Z', '#/groceries', {}, s);
+  const pop = page.getByRole('alertdialog', { name: 'Payments due soon' });
+  if (await pop.isVisible().catch(() => false)) await pop.getByRole('button', { name: 'OK' }).click();
+  const row = (id: string) => page.locator(`[data-grocery="${id}"]`);
+  await expect(row('s')).toContainText('3 packs of 8');
+  await row('s').getByRole('button', { name: /^Move Veg/ }).click();
+  const ask = page.getByRole('dialog').filter({ hasText: 'Move to the freezer' });
+  await noSideScroll(page);
+  await expect(ask.getByRole('button', { name: 'Move 24' })).toHaveCount(0);
+  await ask.getByLabel('Or another number').fill('25');
+  await expect(ask.getByRole('button', { name: 'Move', exact: true })).toBeDisabled(); // more than there are
+  await ask.getByLabel('Or another number').fill('3');
+  await ask.getByRole('button', { name: 'Move', exact: true }).click();
+  await expect(row('s')).toContainText('2 packs of 8 + 5');
+  await expect(row('s')).toContainText('3 in the freezer');
+  await row('s').getByRole('button', { name: /^Move Veg/ }).click();
+  await ask.getByRole('button', { name: 'Move 16' }).click();
+  await expect(row('s').locator('.step b')).toHaveText('5');
+  // three figures still fit, on the narrowest phone too
+  await page.getByRole('tab', { name: 'Household' }).click();
+  await expect(row('l').locator('.step b')).toHaveText('110');
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: 360, height: size.height });
+  const cut = await page.evaluate(() => [...document.querySelectorAll('.step button')].filter((b) => b.getBoundingClientRect().right > b.closest('td')!.getBoundingClientRect().right + 0.5).length);
+  expect(cut).toBe(0);
+  await page.setViewportSize(size);
+  await row('l').getByRole('button', { name: /^One less/ }).click();
+  await expect(row('l')).toContainText('4 packs of 22 + 21');
+  await row('l').locator('.who').click();
+  const dlg = page.getByRole('dialog');
+  await expect(dlg.getByLabel('Units in one pack (optional)')).toHaveValue('22');
+  await dlg.getByLabel('How many').fill('44');
+  await expect(dlg).toContainText('2 packs of 22');
+  await dlg.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(row('l').locator('.step b')).toHaveText('44');
+});

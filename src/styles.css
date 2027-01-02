@@ -2413,3 +2413,14 @@ table.groceries td.qty {
   gap: 8px;
   margin-bottom: 10px;
 }
+.move-other {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+.move-other .field {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
