@@ -1,6 +1,6 @@
 // Groceries — what is in the fridge, the freezer, the pantry, the household things and the Apocalypse Cupboard. Plain lists; only the
-// Apocalypse Cupboard has best-before dates, and says two months ahead what to use. A pack moves between fridge and
-// freezer with one tap, and the fridge says when to take one out. Kept apart from the cash flow.
+// Apocalypse Cupboard has best-before dates, and says two months ahead what to use. Packs move between fridge and
+// freezer (it asks how many), and the fridge says when to take one out. Kept apart from the cash flow.
 import { useState } from 'preact/hooks';
 import type { Nav } from '../app';
 import { short } from '../engine/dates';
@@ -36,6 +36,7 @@ const blank = (place: GroceryPlace): GroceryItem => ({ id: newId('gr'), place, n
 export function Groceries({ state, today, nav, section }: { state: State; today: string; nav: Nav; section?: string }) {
   const at = PLACES.find((p) => p.v === section) || PLACES[0];
   const [open, setOpen] = useState<GroceryItem | null>(null);
+  const [moving, setMoving] = useState<string | null>(null);
   const list = stock(state, at.v);
   const ac = at.v === 'ac';
   const fridge = at.v === 'fridge';
@@ -49,6 +50,10 @@ export function Groceries({ state, today, nav, section }: { state: State; today:
       if (confirm(`Last one used? This takes ${x.name} off the list.`)) deleteGrocery(x.id);
     } else saveGrocery(withHeld(x, at.v, qty));
   };
+  const shift = (x: GroceryItem, n: number) => saveGrocery(fridge ? toFreezer(x, n) : toFridge(x, n));
+  /** Only one there: it goes. More: ask how many. */
+  const move = (x: GroceryItem) => (held(x, at.v) > 1 ? setMoving(x.id) : shift(x, held(x, at.v)));
+  const mover = moves && moving ? list.find((x) => x.id === moving) : undefined;
   /** The same thing in the other cold place, said under its name. */
   const other = (x: GroceryItem) => (x.place !== 'fridge' ? '' : fridge ? (x.frozen ? `${x.frozen} in the freezer` : '') : `${x.qty} in the fridge`);
   const row = (x: GroceryItem) => (
@@ -76,18 +81,13 @@ export function Groceries({ state, today, nav, section }: { state: State; today:
       )}
       {moves && (
         <td class="move">
-          {fridge && !needsOut(x) ? (
-            <button class="btn small" aria-label={`Move one ${x.name} to the freezer`} disabled={x.qty <= 0} onClick={() => saveGrocery(toFreezer(x))}>
-              To freezer
+          {fridge && needsOut(x) ? (
+            <button class="btn small primary" aria-label={`Take one ${x.name} out of the freezer`} onClick={() => saveGrocery(toFridge(x))}>
+              Take out
             </button>
           ) : (
-            <button
-              class={`btn small ${fridge ? 'primary' : ''}`}
-              aria-label={fridge ? `Take one ${x.name} out of the freezer` : `Move one ${x.name} to the fridge`}
-              disabled={held(x, 'freezer') <= 0}
-              onClick={() => saveGrocery(toFridge(x))}
-            >
-              {fridge ? 'Take out' : 'To fridge'}
+            <button class="btn small" aria-label={`Move ${x.name} to the ${fridge ? 'freezer' : 'fridge'}`} disabled={held(x, at.v) <= 0} onClick={() => move(x)}>
+              {fridge ? 'To freezer' : 'To fridge'}
             </button>
           )}
         </td>
@@ -123,7 +123,7 @@ export function Groceries({ state, today, nav, section }: { state: State; today:
               <tr>
                 <th scope="col">Item</th>
                 {ac && <th scope="col">Best before</th>}
-                {moves && <th scope="col" class="move">Move one</th>}
+                {moves && <th scope="col" class="move">Move</th>}
                 <th scope="col">In stock</th>
               </tr>
             </thead>
@@ -161,8 +161,43 @@ export function Groceries({ state, today, nav, section }: { state: State; today:
         )}
       </div>
 
+      {mover && (
+        <MoveSheet
+          item={mover}
+          here={held(mover, at.v)}
+          from={fridge ? 'fridge' : 'freezer'}
+          to={fridge ? 'freezer' : 'fridge'}
+          onMove={(n) => {
+            shift(mover, n);
+            setMoving(null);
+          }}
+          onClose={() => setMoving(null)}
+        />
+      )}
       {open && <GroceryEditor key={open.id} state={state} item={open} onClose={() => setOpen(null)} onNext={(place) => setOpen(blank(place))} />}
     </div>
+  );
+}
+
+/** One tap on a number moves that many; the last button moves the lot. */
+function MoveSheet({ item, here, from, to, onMove, onClose }: { item: GroceryItem; here: number; from: string; to: string; onMove: (n: number) => void; onClose: () => void }) {
+  const some = Array.from({ length: Math.min(11, Math.ceil(here) - 1) }, (_, i) => i + 1);
+  return (
+    <Sheet title={`Move to the ${to}`} onClose={onClose}>
+      <p class="move-ask">
+        <b>{item.name}</b>: {here} in the {from}. How many go to the {to}?
+      </p>
+      <div class="move-some">
+        {some.map((n) => (
+          <button key={n} class="btn" aria-label={`Move ${n}`} onClick={() => onMove(n)}>
+            {n}
+          </button>
+        ))}
+      </div>
+      <button class="btn primary block" onClick={() => onMove(here)}>
+        All {here}
+      </button>
+    </Sheet>
   );
 }
 

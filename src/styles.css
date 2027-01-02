@@ -2404,3 +2404,12 @@ table.groceries td.qty {
 .step button:disabled {
   opacity: 0.4;
 }
+.move-ask {
+  margin: 0 0 14px;
+}
+.move-some {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-bottom: 10px;
+}
