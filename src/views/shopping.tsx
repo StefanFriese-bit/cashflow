@@ -41,6 +41,7 @@ export function Shopping({ state }: { state: State }) {
         <Icon name="basketPlus" /> Add to shopping list
       </button>
       <DoneLine done={done} onClose={() => setDone(null)} />
+      <p class="muted cat-tip">Organic whenever they have it, otherwise the normal one.</p>
       {wanted.length + low.length > 0 ? (
         <ul class="card tight ch-list shop" aria-label="Shopping list">
           {wanted.map((x) => (

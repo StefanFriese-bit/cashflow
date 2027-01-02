@@ -578,6 +578,7 @@ test('the last one in the freezer and a low spice jar: take out, buy one, fill u
   const shop = page.getByRole('tab', { name: 'Shopping list' });
   await shop.click();
   await expect(page.locator('[data-low="m"]')).toContainText('None left in the freezer');
+  await expect(page.getByText('Organic whenever they have it')).toBeVisible();
   await page.getByRole('button', { name: 'Bought Milk' }).click();
   await expect(page.getByRole('status')).toContainText('1 put in the freezer');
   await expect(page.locator('[data-low]')).toHaveCount(1); // the basil, which has no refill pack
