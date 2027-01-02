@@ -11,8 +11,9 @@ function gitHub(plan: object) {
   const opens: Record<string, string[]> = { [MINE]: ['cashflow-data', 'cashflow-groceries'], [FAMILY]: ['cashflow-groceries'] };
   const asked: string[] = [];
   let n = 0;
-  const on = (ctx: BrowserContext) =>
-    ctx.route('https://api.github.com/**', async (route) => {
+  const on = async (ctx: BrowserContext, headers = true) => {
+    if (headers) await openHeaders(ctx);
+    await ctx.route('https://api.github.com/**', async (route) => {
       const q = route.request();
       const key = (await q.headerValue('authorization'))!.replace('Bearer ', '');
       const [, , , repo, , file] = new URL(q.url()).pathname.split('/');
@@ -27,7 +28,26 @@ function gitHub(plan: object) {
       stores[repo][file] = { text: Buffer.from(body.content, 'base64').toString(), sha: `s${++n}` };
       return json(200, { content: { sha: `s${n}` } });
     });
+  };
   return { on, stores, asked, groceries: () => JSON.parse(stores['cashflow-groceries']['groceries.json'].text).groceries };
+}
+
+/** Headers start closed. Most tests are about the lines under them: for those every header is opened as it appears. */
+async function openHeaders(on: Page | BrowserContext) {
+  await on.addInitScript(() => {
+    const seen = new Set<string>();
+    new MutationObserver(() => {
+      const tab = document.querySelector('.gr-tabs [aria-selected="true"]')?.textContent || '';
+      for (const b of document.querySelectorAll<HTMLElement>('.gr-card .band-head[aria-expanded="false"]')) {
+        const k = tab + b.querySelector('b')!.textContent;
+        if (!seen.has(k)) {
+          seen.add(k);
+          b.click();
+          return; // one at a time: the next follows when this one is drawn
+        }
+      }
+    }).observe(document, { childList: true, subtree: true });
+  });
 }
 
 async function noSideScroll(page: Page) {
@@ -352,37 +372,90 @@ test('units or packs: the switch turns stock and minimum over together', async (
   await expect(page.locator('[data-low="e"]')).toContainText('Finished, minimum 1 pack');
 });
 
-test('search in a list: only what matches, and where else it is', async ({ page, context }) => {
+test('search looks in all four places from any of them, and says where; the reserve has its own button', async ({ page, context }) => {
   const gh = gitHub(plan());
-  const g = { m: { id: 'm', place: 'fridge', name: 'Milk', qty: 2, u: 1 }, b: { id: 'b', place: 'fridge', name: 'Butter', qty: 1, frozen: 2, u: 1 }, p: { id: 'p', place: 'pantry', name: 'Peanut butter', qty: 1, u: 1 }, r: { id: 'r', place: 'pantry', name: 'Rice', qty: 1, u: 1 } };
+  const g = {
+    m: { id: 'm', place: 'fridge', name: 'Milk', qty: 2, u: 1 },
+    b: { id: 'b', place: 'fridge', name: 'Butter', qty: 1, frozen: 2, u: 1 },
+    p: { id: 'p', place: 'pantry', name: 'Peanut butter', qty: 3, u: 1 },
+    r: { id: 'r', place: 'ac', name: 'Butter beans', qty: 4, bb: '2030-01-01', u: 1 },
+  };
   gh.stores['cashflow-groceries']['groceries.json'] = { text: JSON.stringify({ v: 1, groceries: g }), sha: 'g' };
-  await gh.on(context);
+  await gh.on(context, false);
+  await page.goto(`groceries/#k=${FAMILY}`);
+  const box = page.getByRole('searchbox');
+  const heads = page.locator('tr.band b');
+  await page.getByRole('tab', { name: 'Household' }).click(); // the wrong page on purpose
+  await box.fill('BUT');
+  await expect(heads).toHaveText(['Fridge', 'Freezer', 'Pantry']);
+  await expect(page.locator('[data-place="pantry"]')).toContainText('Peanut butter');
+  await noSideScroll(page);
+  // each line works on its own place
+  await page.locator('[data-place="freezer"]').getByRole('button', { name: 'One more Butter' }).click();
+  await expect.poll(() => gh.groceries().b).toMatchObject({ qty: 1, frozen: 3 });
+  await page.locator('[data-place="pantry"]').getByLabel(/^Move Peanut/).selectOption('household');
+  await expect(page.getByRole('dialog')).toContainText('3 in the pantry');
+  await page.getByRole('dialog').getByRole('button', { name: 'Move 1', exact: true }).click();
+  await expect(heads).toHaveText(['Fridge', 'Freezer', 'Pantry', 'Household']);
+  await expect(page.locator('[data-place="pantry"] .step input')).toHaveValue('2');
+  // the reserve: one tap, the search goes along
+  await page.getByRole('button', { name: 'Apocalypse Cupboard 1' }).click();
+  await expect(heads).toHaveText(['Apocalypse Cupboard', 'Fridge', 'Freezer', 'Pantry', 'Household']);
+  await expect(page.locator('[data-place="ac"]')).toContainText('Butter beans');
+  await noSideScroll(page);
+  await box.fill('zebra');
+  await expect(page.getByText('Not in the fridge, freezer, pantry or household.')).toBeVisible();
+  // a tab by hand starts clean
+  await page.getByRole('tab', { name: 'Fridge' }).click();
+  await expect(box).toHaveValue('');
+});
+
+test('headers are closed until tapped, and open for what was just put there', async ({ page, context }) => {
+  const gh = gitHub(plan());
+  const g = {
+    m: { id: 'm', place: 'fridge', name: 'Milk', qty: 2, u: 1 },
+    c: { id: 'c', place: 'fridge', name: 'Carrots', qty: 2, u: 1 },
+    b: { id: 'b', place: 'fridge', name: 'Burgers', qty: 0, frozen: 2, u: 1 },
+    o: { id: 'o', place: 'ac', name: 'Old tin', qty: 1, bb: '2020-01-01', u: 1 },
+    l: { id: 'l', place: 'ac', name: 'New tin', qty: 1, bb: '2040-01-01', u: 1 },
+  };
+  gh.stores['cashflow-groceries']['groceries.json'] = { text: JSON.stringify({ v: 1, groceries: g }), sha: 'g' };
+  await gh.on(context, false);
   await page.goto(`groceries/#k=${FAMILY}`);
   await page.getByRole('tab', { name: 'Fridge' }).click();
   const rows = page.locator('[data-grocery]');
-  const box = page.getByRole('searchbox');
+  const head = (n: RegExp) => page.locator('.gr-card').getByRole('button', { name: n });
+  await expect(rows).toHaveCount(1); // only what has to come out of the freezer
+  await expect(head(/^Dairy & eggs 1/)).toHaveAttribute('aria-expanded', 'false');
+  // the arrow you see is at the far right
+  const gap = await page.evaluate(() => {
+    const arrow = [...document.querySelectorAll('[data-cat="dairy"] .chev')].map((x) => x.getBoundingClientRect()).filter((x) => x.width);
+    return [arrow.length, document.querySelector('.gr-card')!.getBoundingClientRect().right - arrow[0].right];
+  });
+  expect(gap[0]).toBe(1);
+  expect(gap[1]).toBeLessThan(30);
+  await head(/^Dairy/).click();
   await expect(rows).toHaveCount(2);
-  await box.fill('BUT');
-  await expect(rows).toHaveCount(1);
-  await expect(rows).toContainText('Butter');
-  await expect(page.getByRole('button', { name: 'Freezer 1' })).toBeVisible();
-  // what is found works as ever, and stays in view
-  await page.getByRole('button', { name: 'One more Butter' }).click();
-  await expect(rows.locator('.step input')).toHaveValue('2');
-  await noSideScroll(page);
-  // one tap to the other place, the search goes along
-  await page.getByRole('button', { name: 'Pantry 1' }).click();
-  await expect(rows).toHaveCount(1);
-  await expect(rows).toContainText('Peanut butter');
-  await box.fill('milk');
-  await expect(page.getByText('Not in the pantry.')).toBeVisible();
-  // a tab by hand starts clean, and so does adding something
+  await expect(page.locator('[data-cat="dairy"]')).toContainText('Milk');
+  // another tab and back: as you left it
+  await page.getByRole('tab', { name: 'Pantry' }).click();
   await page.getByRole('tab', { name: 'Fridge' }).click();
-  await expect(box).toHaveValue('');
   await expect(rows).toHaveCount(2);
-  await box.fill('milk');
+  await head(/^Dairy/).click();
+  await expect(rows).toHaveCount(1);
+  // added, or given another category: that header opens
   await page.getByRole('button', { name: 'Add an item' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('dialog').getByLabel('Item', { exact: true }).fill('Plums');
+  await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.locator('[data-cat="veg"]')).toContainText('Plums');
+  await page.getByLabel('Category of Plums').filter({ visible: true }).selectOption({ label: 'Refills' });
+  await expect(page.locator('[data-cat="refills"]')).toContainText('Plums');
+  await noSideScroll(page);
+  // the reserve: what is past its date shows at once, the rest waits
+  await page.getByRole('tab', { name: 'Apocalypse Cupboard' }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText('Old tin');
+  await head(/^Later/).click();
   await expect(rows).toHaveCount(2);
 });
 

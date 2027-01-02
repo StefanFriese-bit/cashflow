@@ -1,9 +1,28 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { fixture, withGroceries, withTravel } from '../tests/fixture';
+
+/** Headers start closed. Most tests are about the lines under them: for those every header is opened as it appears. */
+async function openHeaders(on: Page | BrowserContext) {
+  await on.addInitScript(() => {
+    const seen = new Set<string>();
+    new MutationObserver(() => {
+      const tab = document.querySelector('.gr-tabs [aria-selected="true"]')?.textContent || '';
+      for (const b of document.querySelectorAll<HTMLElement>('.gr-card .band-head[aria-expanded="false"]')) {
+        const k = tab + b.querySelector('b')!.textContent;
+        if (!seen.has(k)) {
+          seen.add(k);
+          b.click();
+          return; // one at a time: the next follows when this one is drawn
+        }
+      }
+    }).observe(document, { childList: true, subtree: true });
+  });
+}
 
 async function open(page: Page, when: string, hash = '#/today', extra: Record<string, string> = {}, plan = fixture()) {
   await page.clock.setFixedTime(new Date(when));
   const data = JSON.stringify(plan);
+  await openHeaders(page);
   await page.addInitScript(
     ([d, x]) => {
       if (!sessionStorage.getItem('seeded')) {
@@ -315,7 +334,7 @@ test('groceries: three lists, the two-month alarm, use one up, add two in a row'
     await page.setViewportSize({ width, height: size.height });
     const over = await page.evaluate(() => {
       const edge = document.querySelector('.gr-card')!.getBoundingClientRect().right;
-      const cut = [...document.querySelectorAll('.step inpututton')].filter((b) => b.getBoundingClientRect().right > edge);
+      const cut = [...document.querySelectorAll('.step button')].filter((b) => b.getBoundingClientRect().right > edge);
       const spill = [...document.querySelectorAll('.groceries .who span')].filter((n) => n.getBoundingClientRect().right > n.closest('th')!.getBoundingClientRect().right);
       return cut.length + spill.length;
     });
@@ -495,7 +514,7 @@ test('groceries: single things counted, moved in whole packs', async ({ page }) 
   await expect(row('l').locator('.step input')).toHaveValue('110');
   const size = page.viewportSize()!;
   await page.setViewportSize({ width: 360, height: size.height });
-  const cut = await page.evaluate(() => [...document.querySelectorAll('.step inpututton')].filter((b) => b.getBoundingClientRect().right > b.closest('td')!.getBoundingClientRect().right + 0.5).length);
+  const cut = await page.evaluate(() => [...document.querySelectorAll('.step button')].filter((b) => b.getBoundingClientRect().right > b.closest('td')!.getBoundingClientRect().right + 0.5).length);
   expect(cut).toBe(0);
   await page.setViewportSize(size);
   await row('l').getByRole('button', { name: /^One less/ }).click();

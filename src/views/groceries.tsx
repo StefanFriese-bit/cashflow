@@ -1,6 +1,7 @@
 // Groceries — what is in the fridge, the freezer, the pantry, the household things and the Apocalypse Cupboard. Plain lists; only the
 // Apocalypse Cupboard has best-before dates, and says two months ahead what to use. Anything moves to any other
 // place (it asks how many), and the fridge says when to take one out. Kept apart from the cash flow.
+import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { short } from '../engine/dates';
 import { catOf, categories } from '../engine/categories';
@@ -24,9 +25,11 @@ const BANDS: { v: Stage; label: string }[] = [
 /** Five tabs fit a phone only with the long name shortened; a wide screen has room for it. */
 const TABS = PLACES.map((p) => ({
   v: p.v,
+  cls: p.v === 'ac' ? 't-ac' : undefined, // the spare cupboard for when something goes wrong: red
   name: p.short && p.label,
   label: p.short ? (
     <>
+      <Icon name="ac" />
       <span class="long">{p.label}</span>
       <span class="brief">{p.short}</span>
     </>
@@ -37,14 +40,18 @@ const TABS = PLACES.map((p) => ({
 
 const blank = (place: GroceryPlace): GroceryItem => ({ id: newId('gr'), place, name: '', qty: 1, u: 0 });
 
+/** Which headers were opened or closed by hand, per place; kept while the page is. */
+type Opened = Record<string, boolean>;
+
 type Tab = GroceryPlace | 'changes'; // 'buy' = the shopping list
-const CHANGES: { v: Tab; label: string } = { v: 'changes', label: 'Changes' };
+const CHANGES = { v: 'changes' as Tab, name: 'Changes', cls: 't-changes', label: (<><Icon name="edit" /> Changes</>) };
 /** The family's page opens on Changes, so there it comes first. */
 export const firstTab = (family?: boolean): Tab => (family ? 'changes' : 'fridge');
 
 export function Groceries({ state, today, section, onTab, family }: { state: State; today: string; section?: string; onTab: (tab: Tab) => void; family?: boolean }) {
   const tab = (section || firstTab(family)) as Tab;
   const n = asked(state).length + belowMin(state).length;
+  const [opened, setOpened] = useState<Opened>({});
   const [text, setText] = useState(''); // the search in a list; another tab starts without it, unless the search led there
   const list = {
     v: 'buy' as Tab,
@@ -61,7 +68,7 @@ export function Groceries({ state, today, section, onTab, family }: { state: Sta
       <div class="travel-seg gr-seg gr-tabs">
         <Seg<Tab> full value={tab === 'changes' || tab === 'buy' ? tab : PLACES.find((p) => p.v === tab)?.v || 'fridge'} options={family ? [CHANGES, ...TABS, list] : [...TABS, CHANGES, list]} onChange={(t) => { setText(''); onTab(t); }} />
       </div>
-      {tab === 'changes' ? <Changes state={state} /> : tab === 'buy' ? <Shopping state={state} /> : <Stock key={tab} state={state} today={today} section={tab} text={text} onText={setText} onPlace={onTab} />}
+      {tab === 'changes' ? <Changes state={state} /> : tab === 'buy' ? <Shopping state={state} /> : <Stock key={tab} state={state} today={today} section={tab} text={text} onText={setText} onPlace={onTab} opened={opened} onOpened={setOpened} />}
     </div>
   );
 }
@@ -81,68 +88,68 @@ function useLeaveBox() {
   }, []);
 }
 
-function Stock({ state, today, section, text, onText, onPlace }: { state: State; today: string; section?: string; text: string; onText: (t: string) => void; onPlace: (p: GroceryPlace) => void }) {
+function Stock({ state, today, section, text, onText, onPlace, opened, onOpened }: { state: State; today: string; section?: string; text: string; onText: (t: string) => void; onPlace: (p: GroceryPlace) => void; opened: Opened; onOpened: (o: Opened) => void }) {
   useLeaveBox();
   const at = PLACES.find((p) => p.v === section) || PLACES[0];
   const [open, setOpen] = useState<GroceryItem | null>(null);
-  const [moving, setMoving] = useState<{ id: string; to: GroceryPlace } | null>(null);
+  const [moving, setMoving] = useState<{ id: string; from: GroceryPlace; to: GroceryPlace } | null>(null);
   const [count, setCount] = useState<{ id: string; to: Count } | null>(null);
   const [catsOpen, setCatsOpen] = useState(false);
-  const all = stock(state, at.v);
+  const list = stock(state, at.v);
   const found = text.trim() ? find(state, text) : null;
-  const list = found ? all.filter((x) => found.some((f) => f.place === at.v && f.item.id === x.id)) : all;
-  const elsewhere = found ? PLACES.filter((p) => p.v !== at.v).map((p) => ({ ...p, n: found.filter((f) => f.place === p.v).length })).filter((p) => p.n) : [];
+  // wherever you are, a search looks in all of them (Stefan 02/01/2027); the Apocalypse Cupboard only says that it has some
+  const hits = (found ? PLACES : []).map((p) => ({ ...p, rows: found!.filter((f) => f.place === p.v).map((f) => f.item) })).filter((p) => p.rows.length);
+  const inAc = hits.find((p) => p.v === 'ac')?.rows || [];
   const cats = categories(state);
   const ac = at.v === 'ac';
   const fridge = at.v === 'fridge';
-  const coldPlace = fridge || at.v === 'freezer';
   const out = fridge ? list.filter(needsOut) : [];
 
   /** From now on there are this many here. False: it was not wanted after all. */
-  const put = (x: GroceryItem, qty: number): boolean => {
-    if (!ac || qty > 0) saveGrocery(withHeld(x, at.v, qty));
+  const put = (x: GroceryItem, p: GroceryPlace, qty: number): boolean => {
+    if (p !== 'ac' || qty > 0) saveGrocery(withHeld(x, p, qty));
     // the last one of the reserve is used: the line goes, and its alarm with it
     else if (confirm(`Last one used? This takes ${x.name} off the list.`)) deleteGrocery(x.id);
     else return false;
     return true;
   };
-  const shift = (x: GroceryItem, to: GroceryPlace, n: number, bb?: string, from = at.v) => move(state, x, from, to, n, newId('gr'), bb).forEach(saveGrocery);
+  const shift = (x: GroceryItem, to: GroceryPlace, n: number, from: GroceryPlace, bb?: string) => move(state, x, from, to, n, newId('gr'), bb).forEach(saveGrocery);
   /** Only one there: it goes. More, or to the Apocalypse Cupboard (which wants a date): ask. */
-  const pick = (x: GroceryItem, to: GroceryPlace) => (held(x, at.v) > 1 || to === 'ac' ? setMoving({ id: x.id, to }) : shift(x, to, held(x, at.v)));
-  const going = moving ? all.find((x) => x.id === moving.id) : undefined;
-  const mover = (x: GroceryItem) =>
-    fridge && needsOut(x) ? (
-      <button class="btn small primary" aria-label={`Take one ${x.name} out of the freezer`} onClick={() => shift(x, 'fridge', pack(x), undefined, 'freezer')}>
+  const pick = (x: GroceryItem, from: GroceryPlace, to: GroceryPlace) => (held(x, from) > 1 || to === 'ac' ? setMoving({ id: x.id, from, to }) : shift(x, to, held(x, from), from));
+  const going = moving ? stock(state, moving.from).find((x) => x.id === moving.id) : undefined;
+  const mover = (x: GroceryItem, p: GroceryPlace) =>
+    p === 'fridge' && needsOut(x) ? (
+      <button class="btn small primary" aria-label={`Take one ${x.name} out of the freezer`} onClick={() => { shift(x, 'fridge', pack(x), 'freezer'); reveal('fridge', catOf(x, cats)); }}>
         Take out
       </button>
     ) : (
-      <MoveTo item={x} at={at.v} disabled={held(x, at.v) <= 0} onPick={(to) => pick(x, to)} />
+      <MoveTo item={x} at={p} disabled={held(x, p) <= 0} onPick={(to) => pick(x, p, to)} />
     );
   /** The same thing in the other cold place, said under its name. */
-  const other = (x: GroceryItem) => (x.place !== 'fridge' ? '' : fridge ? (x.frozen ? `${amountOf(x, x.frozen)} in the freezer` : '') : `${amountOf(x, x.qty)} in the fridge`);
-  const row = (x: GroceryItem) => (
+  const other = (x: GroceryItem, p: GroceryPlace) => (x.place !== 'fridge' ? '' : p === 'fridge' ? (x.frozen ? `${amountOf(x, x.frozen)} in the freezer` : '') : `${amountOf(x, x.qty)} in the fridge`);
+  const row = (x: GroceryItem, p: GroceryPlace) => (
     <tr key={x.id} data-grocery={x.id}>
       <th scope="row">
         <button class="who" onClick={() => setOpen(x)}>
           <span>
             {x.name}
             {x.size && <small>{x.size}</small>}
-            {pack(x) > 1 && <small>{counted(x) === 'packs' ? `${pack(x)} in a pack` : packText(held(x, at.v), x.per)}</small>}
-            {coldPlace && other(x) && <small>{other(x)}</small>}
+            {pack(x) > 1 && <small>{counted(x) === 'packs' ? `${pack(x)} in a pack` : packText(held(x, p), x.per)}</small>}
+            {other(x, p) && <small>{other(x, p)}</small>}
           </span>
         </button>
-        {!ac && (
+        {p !== 'ac' && (
           <span class="cat-under">
-            <CatPick item={x} cats={cats} />
+            <CatPick item={x} cats={cats} onPicked={(c) => reveal(p, c)} />
           </span>
         )}
       </th>
-      {!ac && (
+      {p !== 'ac' && (
         <td class="cat">
-          <CatPick item={x} cats={cats} />
+          <CatPick item={x} cats={cats} onPicked={(c) => reveal(p, c)} />
         </td>
       )}
-      {ac && (
+      {p === 'ac' && (
         <td class={`bb ${stage(x, today)}`}>
           {x.bb ? (
             <>
@@ -154,27 +161,78 @@ function Stock({ state, today, section, text, onText, onPlace }: { state: State;
           )}
         </td>
       )}
-      <td class="move">{mover(x)}</td>
+      <td class="move">{mover(x, p)}</td>
       <td class="qty">
         <span class="step">
-          <button aria-label={`One less ${x.name}`} disabled={held(x, at.v) <= 0} onClick={() => put(x, Math.max(0, tidy(held(x, at.v) - factor(x))))}>
+          <button aria-label={`One less ${x.name}`} disabled={held(x, p) <= 0} onClick={() => put(x, p, Math.max(0, tidy(held(x, p) - factor(x))))}>
             −
           </button>
-          <StockInput item={x} here={held(x, at.v)} onPut={(n) => put(x, n)} />
-          <button aria-label={`One more ${x.name}`} onClick={() => saveGrocery(withHeld(x, at.v, held(x, at.v) + factor(x)))}>
+          <StockInput item={x} here={held(x, p)} onPut={(n) => put(x, p, n)} />
+          <button aria-label={`One more ${x.name}`} onClick={() => saveGrocery(withHeld(x, p, held(x, p) + factor(x)))}>
             +
           </button>
         </span>
         <CountSwitch item={x} onAsk={(to) => setCount({ id: x.id, to })} />
-        {ac && <span class="move-under">{mover(x)}</span>}
+        {p === 'ac' && <span class="move-under">{mover(x, p)}</span>}
       </td>
-      {!ac && (
+      {p !== 'ac' && (
         <td class="min">
           <MinInput item={x} />
         </td>
       )}
     </tr>
   );
+
+  const key = (p: GroceryPlace, id: string) => `${p} ${id}`;
+  /** What was just put under a closed header would seem to be gone: that one opens. */
+  const reveal = (p: GroceryPlace, id: string) => onOpened({ ...opened, [key(p, id)]: true });
+  /** One header with its lines. Closed until it is tapped, but for what has to be done now; what a search finds is always open. */
+  const group = (g: { id: string; label: string; rows: GroceryItem[]; p?: GroceryPlace; tone?: string; urgent?: boolean }) => {
+    const p = g.p || at.v;
+    const isOpen = !!found || (opened[key(p, g.id)] ?? !!g.urgent);
+    const chev = !found && <Icon name="chevron" class="chev" />;
+    return (
+      <tbody key={key(p, g.id)} data-place={found ? p : undefined} data-cat={!found && p !== 'ac' && g.id !== 'out' ? g.id : undefined} data-band={p === 'ac' || g.id === 'out' ? g.id : undefined}>
+        <tr class={`band ${g.tone || ''} ${found ? '' : 'tap'} ${isOpen ? 'open' : ''}`} onClick={found ? undefined : () => onOpened({ ...opened, [key(p, g.id)]: !isOpen })}>
+          <th colSpan={p === 'ac' ? 3 : 4} scope="rowgroup">
+            {found ? (
+              <span class="band-head">
+                <Icon name={p} /> <b>{g.label}</b> {g.rows.length}
+              </span>
+            ) : (
+              <button type="button" class="band-head" aria-expanded={isOpen}>
+                <b>{g.label}</b> {g.rows.length} {chev}
+              </button>
+            )}
+          </th>
+          <th class={p === 'ac' ? 'move' : 'cat'} aria-hidden="true">
+            {chev}
+          </th>
+        </tr>
+        {isOpen && g.rows.map((x) => row(x, p))}
+      </tbody>
+    );
+  };
+  const table = (dated: boolean, groups: ComponentChildren) => (
+    <table class={`days groceries ${dated ? 'dated' : ''}`}>
+      <thead>
+        <tr>
+          <th scope="col">Item</th>
+          {dated && <th scope="col">Best before</th>}
+          {!dated && <th scope="col" class="cat">Category</th>}
+          <th scope="col" class="move">Move</th>
+          <th scope="col" class="qty">In stock</th>
+          {!dated && <th scope="col" class="min">Min</th>}
+        </tr>
+      </thead>
+      {groups}
+    </table>
+  );
+  const bands = (rows: GroceryItem[]) =>
+    BANDS.map((v) => ({ ...v, rows: rows.filter((x) => stage(x, today) === v.v) }))
+      .filter((v) => v.rows.length)
+      .map((v) => group({ id: v.v, label: v.label, rows: v.rows, p: 'ac', tone: v.v, urgent: v.v === 'past' || v.v === 'soon' }));
+  const four = hits.filter((p) => p.v !== 'ac');
 
   return (
     <div>
@@ -193,86 +251,52 @@ function Stock({ state, today, section, text, onText, onPlace }: { state: State;
         </button>
         <label class="ch-search">
           <Icon name="search" />
-          <input class="input" type="search" aria-label={`Search ${at.the}`} placeholder={`Search ${at.the}`} autoComplete="off" autoCorrect="off" value={text} onInput={(e) => onText(e.currentTarget.value)} />
+          <input class="input" type="search" aria-label="Search all groceries" placeholder="Search all groceries" autoComplete="off" autoCorrect="off" value={text} onInput={(e) => onText(e.currentTarget.value)} />
         </label>
       </div>
-      {elsewhere.length > 0 && (
+      {found && !ac && inAc.length > 0 && (
         <div class="gr-else">
           Also in:
-          {elsewhere.map((p) => (
-            <button key={p.v} class="btn small" onClick={() => onPlace(p.v)}>
-              {p.label} {p.n}
-            </button>
-          ))}
+          <button class="btn small red" onClick={() => onPlace('ac')}>
+            <Icon name="ac" /> Apocalypse Cupboard {inAc.length}
+          </button>
         </div>
       )}
-      <div class="card tight days-card gr-card">
-        {list.length ? (
-          <table class={`days groceries ${ac ? 'dated' : ''}`}>
-            <thead>
-              <tr>
-                <th scope="col">Item</th>
-                {ac && <th scope="col">Best before</th>}
-                {!ac && <th scope="col" class="cat">Category</th>}
-                <th scope="col" class="move">Move</th>
-                <th scope="col" class="qty">In stock</th>
-                {!ac && <th scope="col" class="min">Min</th>}
-              </tr>
-            </thead>
-            {ac ? (
-              BANDS.map((b) => ({ ...b, rows: list.filter((x) => stage(x, today) === b.v) }))
-                .filter((b) => b.rows.length)
-                .map((b) => (
-                  <tbody key={b.v} data-band={b.v}>
-                    <tr class={`band ${b.v}`}>
-                      <th colSpan={3} scope="rowgroup">
-                        <b>{b.label}</b> {b.rows.length}
-                      </th>
-                      <th class="move" aria-hidden="true" />
-                    </tr>
-                    {b.rows.map(row)}
-                  </tbody>
-                ))
-            ) : (
+      {found && ac && inAc.length > 0 && (
+        <div class="card tight days-card gr-card">{table(true, group({ id: 'found', label: 'Apocalypse Cupboard', rows: inAc, p: 'ac', tone: 'past' }))}</div>
+      )}
+      {found ? (
+        (four.length > 0 || !ac || !inAc.length) && (
+          <div class="card tight days-card gr-card">
+            {four.length ? table(false, four.map((p) => group({ id: 'found', label: p.label, rows: p.rows, p: p.v }))) : <div class="empty">Not in the fridge, freezer, pantry or household.</div>}
+          </div>
+        )
+      ) : (
+        <div class="card tight days-card gr-card">
+          {!list.length ? (
+            <div class="empty">Nothing listed yet.</div>
+          ) : ac ? (
+            table(true, bands(list))
+          ) : (
+            table(
+              false,
               <>
-                {out.length > 0 && (
-                  <tbody data-band="out">
-                    <tr class="band soon">
-                      <th colSpan={4} scope="rowgroup">
-                        <b>Take one out of the freezer</b> {out.length}
-                      </th>
-                      <th class="cat" aria-hidden="true" />
-                    </tr>
-                    {out.map(row)}
-                  </tbody>
-                )}
-                {byCategory(list.filter((x) => !out.includes(x)), cats).map(({ cat, rows }) => (
-                  <tbody key={cat.id} data-cat={cat.id}>
-                    <tr class="band">
-                      <th colSpan={4} scope="rowgroup">
-                        <b>{cat.name}</b> {rows.length}
-                      </th>
-                      <th class="cat" aria-hidden="true" />
-                    </tr>
-                    {rows.map(row)}
-                  </tbody>
-                ))}
-              </>
-            )}
-          </table>
-        ) : (
-          <div class="empty">{found ? `Not in ${at.the}.` : 'Nothing listed yet.'}</div>
-        )}
-      </div>
+                {out.length > 0 && group({ id: 'out', label: 'Take one out of the freezer', rows: out, tone: 'soon', urgent: true })}
+                {byCategory(list.filter((x) => !out.includes(x)), cats).map(({ cat, rows }) => group({ id: cat.id, label: cat.name, rows }))}
+              </>,
+            )
+          )}
+        </div>
+      )}
 
       {moving && going && (
         <MoveSheet
           item={going}
-          here={held(going, at.v)}
-          from={at.v}
+          here={held(going, moving.from)}
+          from={moving.from}
           to={moving.to}
           onMove={(n, bb) => {
-            shift(going, moving.to, n, bb);
+            shift(going, moving.to, n, moving.from, bb);
             setMoving(null);
           }}
           onClose={() => setMoving(null)}
@@ -280,7 +304,7 @@ function Stock({ state, today, section, text, onText, onPlace }: { state: State;
       )}
       {count && state.groceries[count.id] && <CountSheet item={state.groceries[count.id]} to={count.to} onClose={() => setCount(null)} />}
       {catsOpen && <CategoriesSheet state={state} onClose={() => setCatsOpen(false)} />}
-      {open && <GroceryEditor key={open.id} state={state} item={open} onClose={() => setOpen(null)} onNext={(place) => setOpen(blank(place))} />}
+      {open && <GroceryEditor key={open.id} state={state} item={open} onClose={() => setOpen(null)} onNext={(place) => setOpen(blank(place))} onSaved={(x) => reveal(x.place, x.place === 'ac' ? stage(x, today) : catOf(x, cats))} />}
     </div>
   );
 }
@@ -416,7 +440,7 @@ function MoveSheet({ item, here, from, to, onMove, onClose }: { item: GroceryIte
   );
 }
 
-function GroceryEditor({ state, item, onClose, onNext }: { state: State; item: GroceryItem; onClose: () => void; onNext: (place: GroceryPlace) => void }) {
+function GroceryEditor({ state, item, onClose, onNext, onSaved }: { onSaved: (x: GroceryItem) => void; state: State; item: GroceryItem; onClose: () => void; onNext: (place: GroceryPlace) => void }) {
   const [d, setD] = useState(item);
   const [qty, setQty] = useState(String(item.qty));
   const isNew = !state.groceries[item.id];
@@ -429,8 +453,8 @@ function GroceryEditor({ state, item, onClose, onNext }: { state: State; item: G
   const f = cold && frozen.trim() !== '' ? num(frozen) : undefined;
   const m = d.place !== 'ac' && min.trim() !== '' ? num(min) : undefined;
   const ok = (m === undefined || m >= 0) && !!d.name.trim() && Number.isFinite(n) && (d.place === 'ac' ? n > 0 : n >= 0) && (f === undefined || f >= 0);
-  const save = () =>
-    saveGrocery({
+  const save = () => {
+    const x: GroceryItem = {
       ...d,
       name: d.name.trim(),
       size: d.size?.trim() || undefined,
@@ -440,7 +464,10 @@ function GroceryEditor({ state, item, onClose, onNext }: { state: State; item: G
       low: cold ? d.low || undefined : undefined,
       bb: d.bb || undefined,
       per: pack(d) > 1 ? d.per : undefined,
-    });
+    };
+    saveGrocery(x);
+    onSaved(x);
+  };
   /** Out of the fridge altogether: the freezer's packs go along, so none drop off the list. Back again: as it was. */
   const keepIn = (place: GroceryPlace) => {
     if (place === 'fridge' && item.place === 'fridge') {

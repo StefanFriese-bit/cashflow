@@ -2155,6 +2155,7 @@ table.days button.who svg {
   height: 16px;
   margin-left: -5px;
   color: var(--ink-3);
+  transform: rotate(90deg);
   transition: transform 0.15s;
 }
 table.days button.who[aria-expanded='true'] svg {
@@ -2486,7 +2487,7 @@ table.groceries tr.band th {
 /* ---------- Changes: what was used, in three taps (Stefan 02/01/2027) ---------- */
 /* seven tabs: in one row on a wide screen, two rows of four places on a phone, the shopping list taking two */
 .travel-seg.gr-tabs {
-  max-width: 760px;
+  max-width: 840px;
 }
 .gr-tabs .seg svg {
   width: 16px;
@@ -2875,4 +2876,79 @@ table.groceries td.cat {
   margin-top: 10px;
   color: var(--ink-2);
   font-size: 14px;
+}
+
+/* the spare cupboard is red, Changes is blue; the four everyday places stay as they are */
+.gr-seg .seg button.t-ac,
+.ch-places button.ac {
+  color: var(--bad);
+}
+.gr-seg .seg button.t-ac.on,
+.ch-places button.ac.on {
+  border-color: var(--bad);
+  background: var(--bad);
+  color: var(--card);
+}
+.gr-seg .seg button.t-changes {
+  color: var(--a);
+}
+.gr-seg .seg button.t-changes.on {
+  background: var(--a);
+  color: var(--card);
+}
+.btn.red {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+
+/* headers that open and close */
+table.groceries tr.band.tap {
+  cursor: pointer;
+}
+table.groceries tr.band .band-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+table.groceries tr.band.tap th {
+  padding-top: 13px;
+  padding-bottom: 13px;
+}
+table.groceries tr.band .band-head svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+table.groceries tr.band .chev {
+  width: 18px;
+  height: 18px;
+  color: var(--ink-3);
+  transform: rotate(90deg);
+  transition: transform 0.15s;
+}
+table.groceries tr.band.open .chev {
+  transform: rotate(-90deg);
+}
+table.groceries tr.band > th:last-child {
+  text-align: right;
+}
+table.groceries tbody + tbody tr.band.tap th {
+  border-top: 1px solid var(--line-2);
+}
+@media (min-width: 701px) {
+  table.groceries tr.band .band-head .chev {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  table.groceries tr.band .band-head .chev {
+    margin-left: auto;
+  }
 }

@@ -53,7 +53,7 @@ export function Changes({ state }: { state: State }) {
           </label>
           <div class="ch-places" role="group" aria-label="Taken out of">
             {PLACES.map((p) => (
-              <button key={p.v} type="button" aria-label={p.label} aria-pressed={place === p.v} class={place === p.v ? 'on' : ''} onClick={() => setPlace(place === p.v ? undefined : p.v)}>
+              <button key={p.v} type="button" aria-label={p.label} aria-pressed={place === p.v} class={`${place === p.v ? 'on' : ''} ${p.v === 'ac' ? 'ac' : ''}`} onClick={() => setPlace(place === p.v ? undefined : p.v)}>
                 <Icon name={p.v} />
                 <span>{p.short || p.label}</span>
               </button>

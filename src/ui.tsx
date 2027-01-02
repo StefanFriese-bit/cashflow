@@ -172,11 +172,11 @@ export function Switch({ label, sub, checked, onChange }: { label: string; sub?:
   );
 }
 
-export function Seg<T extends string>({ value, options, onChange, full }: { value: T; options: { v: T; label: ComponentChildren; name?: string }[]; onChange: (v: T) => void; full?: boolean }) {
+export function Seg<T extends string>({ value, options, onChange, full }: { value: T; options: { v: T; label: ComponentChildren; name?: string; cls?: string }[]; onChange: (v: T) => void; full?: boolean }) {
   return (
     <div class={`seg ${full ? 'full' : ''}`} role="tablist">
       {options.map((o) => (
-        <button type="button" role="tab" aria-label={o.name} aria-selected={o.v === value} class={o.v === value ? 'on' : ''} onClick={() => onChange(o.v)}>
+        <button type="button" role="tab" aria-label={o.name} aria-selected={o.v === value} class={`${o.v === value ? 'on' : ''} ${o.cls || ''}`} onClick={() => onChange(o.v)}>
           {o.label}
         </button>
       ))}

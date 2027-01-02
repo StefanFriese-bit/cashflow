@@ -5,12 +5,16 @@ import { live, type GroceryCat, type GroceryItem, type State } from '../engine/t
 import { newId, saveGrocery, saveGroceryCat } from '../store';
 import { Field, Icon, Sheet } from '../ui';
 
-export function CatPick({ item, cats }: { item: GroceryItem; cats: GroceryCat[] }) {
+export function CatPick({ item, cats, onPicked }: { item: GroceryItem; cats: GroceryCat[]; onPicked: (cat: string) => void }) {
   const at = catOf(item, cats);
   return (
     <span class="cat-pick">
       {cats.find((c) => c.id === at)!.name} <Icon name="chevron" />
-      <select aria-label={`Category of ${item.name}`} value={at} onChange={(e) => saveGrocery({ ...item, cat: e.currentTarget.value })}>
+      <select aria-label={`Category of ${item.name}`} value={at} onChange={(e) => {
+          const cat = e.currentTarget.value;
+          saveGrocery({ ...item, cat });
+          onPicked(cat);
+        }}>
         {cats.map((c) => (
           <option key={c.id} value={c.id}>
             {c.name}
