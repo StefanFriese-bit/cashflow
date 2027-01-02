@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest';
-import { alarmFrom, groceryNotice, leftText, stage, stock, toUse } from '../src/engine/groceries';
+import { alarmFrom, groceryNotice, held, leftText, needsOut, stage, stock, takeOut, toFreezer, toFridge, toUse, withHeld } from '../src/engine/groceries';
 import { merge, upgrade } from '../src/engine/merge';
 import { morningMessage } from '../src/engine/remind';
-import { emptyState } from '../src/engine/types';
+import { emptyState, type GroceryItem } from '../src/engine/types';
 import { fixture, withGroceries } from './fixture';
 
 describe('the two-month alarm', () => {
@@ -68,4 +68,55 @@ test('a plan from before this page opens with empty lists, and two phones’ cha
   b.groceries.g9 = { id: 'g9', place: 'pantry', name: 'Pasta', qty: 3, u: 9 };
   const m = merge(a, b);
   expect([m.groceries.g1.qty, m.groceries.g9.name, merge(upgrade(old), a).groceries.g1.qty]).toEqual([5, 'Pasta', 5]);
+});
+
+describe('fridge and freezer', () => {
+  const butter = (p: Partial<GroceryItem> = {}): GroceryItem => ({ id: 'b', place: 'fridge', name: 'Butter', qty: 3, u: 1, ...p });
+  const has = (x: GroceryItem) => [x.place, x.qty, x.frozen];
+  test('one pack at a time, and not one is lost on the way there and back', () => {
+    let x = toFreezer(butter());
+    expect(has(x)).toEqual(['fridge', 2, 1]);
+    x = toFreezer(x);
+    expect(has(x)).toEqual(['fridge', 1, 2]);
+    x = toFreezer(x); // the last one: it lives in the freezer now
+    expect(has(x)).toEqual(['freezer', 3, undefined]);
+    x = toFridge(x);
+    expect(has(x)).toEqual(['fridge', 1, 2]);
+    x = toFridge(toFridge(x));
+    expect(has(x)).toEqual(['fridge', 3, undefined]);
+    expect(has(toFreezer(butter({ qty: 1.5 })))).toEqual(['fridge', 0.5, 1]);
+    expect(has(toFreezer(butter({ qty: 0.5, frozen: 1 })))).toEqual(['freezer', 1.5, undefined]);
+  });
+  test('asks for one when the fridge is out, or down to its own number, and only while the freezer has some', () => {
+    expect(needsOut(butter({ qty: 1, frozen: 2 }))).toBe(false);
+    expect(needsOut(butter({ qty: 0, frozen: 2 }))).toBe(true);
+    expect(needsOut(butter({ qty: 1, frozen: 2, low: 1 }))).toBe(true);
+    expect(needsOut(butter({ qty: 2, frozen: 2, low: 1 }))).toBe(false);
+    expect(needsOut(butter({ qty: 0, frozen: 0 }))).toBe(false);
+    expect(needsOut(butter({ qty: 0 }))).toBe(false);
+    expect(needsOut(butter({ place: 'freezer', qty: 2 }))).toBe(false); // peas: nobody wants them in the fridge
+  });
+  test('the freezer lists the reserves and its own things, each with its own count', () => {
+    const s = emptyState(1);
+    s.groceries.b = butter({ qty: 1, frozen: 2 });
+    s.groceries.p = { id: 'p', place: 'freezer', name: 'Peas', qty: 4, u: 1 };
+    s.groceries.m = { id: 'm', place: 'fridge', name: 'Milk', qty: 1, u: 1 };
+    expect(stock(s, 'freezer').map((x) => [x.name, held(x, 'freezer')])).toEqual([['Butter', 2], ['Peas', 4]]);
+    expect(stock(s, 'fridge').map((x) => [x.name, held(x, 'fridge')])).toEqual([['Butter', 1], ['Milk', 1]]);
+    expect(has(withHeld(s.groceries.b, 'freezer', 1))).toEqual(['fridge', 1, 1]);
+    expect(has(withHeld(s.groceries.b, 'fridge', 0))).toEqual(['fridge', 0, 2]);
+    expect(has(withHeld(s.groceries.p, 'freezer', 3))).toEqual(['freezer', 3, undefined]);
+  });
+  test('the morning notice says so every day until it is done, above what the reserve needs', () => {
+    const s = { ...emptyState(1), groceries: withGroceries().groceries };
+    s.groceries.b = butter({ qty: 0, frozen: 2 });
+    for (const d of ['2026-12-22', '2026-12-23']) {
+      const m = morningMessage(s, d, { person: 'a', scope: 'mine' });
+      expect([m?.title, m?.body, m?.url]).toEqual(['Take Butter out of the freezer', 'Take out of the freezer: Butter', './#/groceries']);
+    }
+    expect(groceryNotice(s, '2026-12-28')?.lines.length).toBeGreaterThan(1); // a Monday: the tins too
+    s.groceries.b = toFridge(s.groceries.b);
+    expect(takeOut(s)).toEqual([]);
+    expect(groceryNotice(s, '2026-12-22')).toBeNull();
+  });
 });

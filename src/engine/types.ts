@@ -207,15 +207,18 @@ export interface TravelNote extends Rec {
   date?: ISODate; // source: last checked on
 }
 
-export type GroceryPlace = 'fridge' | 'pantry' | 'ac'; // ac = Apocalypse Cupboard, the long-life reserve
+export type GroceryPlace = 'fridge' | 'freezer' | 'pantry' | 'ac'; // ac = Apocalypse Cupboard, the long-life reserve
 
 /** One line of stock. In the reserve, the same thing with two best-before dates is two lines. */
 export interface GroceryItem extends Rec {
   place: GroceryPlace;
   name: string;
   size?: string; // as on the pack, e.g. "400 g tin"
-  qty: number;
+  qty: number; // how many in its place
+  frozen?: number; // fridge items only: the reserve of the same thing in the freezer
+  low?: number; // fridge items only: say "take one out" when the fridge is down to this many (unset = 0, finished)
   bb?: ISODate; // best before
+  receipt?: string; // the shop's own name for it, to recognise it on the next receipt
 }
 
 export interface Settings {

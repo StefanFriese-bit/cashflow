@@ -2308,6 +2308,27 @@ table.days tr.open td {
 .gr-card {
   margin-top: 14px;
 }
+/* four tabs on a phone */
+@media (max-width: 420px) {
+  .gr-seg .seg.full button {
+    padding: 8px 2px;
+    font-size: 13px;
+  }
+}
+table.groceries thead th.move {
+  width: 94px;
+}
+table.groceries th.move,
+table.groceries td.move {
+  padding-left: 4px;
+  padding-right: 4px;
+  text-align: center;
+}
+table.groceries td.move .btn {
+  padding-left: 8px;
+  padding-right: 8px;
+  white-space: nowrap;
+}
 /* fixed columns: a long name wraps, and never pushes the + button off a phone */
 table.groceries {
   table-layout: fixed;
@@ -2321,7 +2342,7 @@ table.groceries button.who {
 table.groceries button.who span {
   min-width: 0;
 }
-table.groceries thead th:nth-child(2) {
+table.groceries thead th:nth-child(2):not(.move) {
   width: 108px;
 }
 table.groceries tr.band.past b,

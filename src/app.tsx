@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { todayUK, nice } from './engine/dates';
 import { money } from './engine/money';
-import { toUse } from './engine/groceries';
+import { takeOut, toUse } from './engine/groceries';
 import { dueSoon, notTicked } from './engine/plan';
 import { live } from './engine/types';
 import { pushState } from './push';
@@ -147,7 +147,7 @@ export function App() {
     { r: 'us', label: people.length === 2 ? `${people[0].name} & ${people[1].name}` : 'Us', icon: 'us' },
     { r: 'loans', label: 'Loans', icon: 'loans' },
     { r: 'travel', label: 'Travel & Visas', icon: 'travel' },
-    { r: 'groceries', label: 'Groceries', icon: 'groceries', dot: toUse(state, today).length || undefined },
+    { r: 'groceries', label: 'Groceries', icon: 'groceries', dot: toUse(state, today).length + takeOut(state).length || undefined },
   ];
   const wideRoute = route === 'weeks' && wide;
 

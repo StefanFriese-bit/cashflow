@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { addDays, addMonths, diffDays, monthEnd, monthName, nice, short, ymd } from '../engine/dates';
-import { toUse } from '../engine/groceries';
+import { takeOut, toUse } from '../engine/groceries';
 import { money, round2 } from '../engine/money';
 import { balanceAt, dailyBalances, dueSoon, goalStatus, latestBalance, loanStatus, lowestPoint, notTicked, occurrences, toGBP } from '../engine/plan';
 import type { State } from '../engine/types';
@@ -74,6 +74,7 @@ export function Today({ state, today, nav }: { state: State; today: string; nav:
   const debtFree = loans.every((l) => l.remaining <= 0.5 || l.clearOn) ? loans.map((l) => l.clearOn || '').sort().pop() : undefined;
   const goals = live(state.goals).map((g) => goalStatus(state, g.id, today));
   const use = toUse(state, today);
+  const out = takeOut(state);
   const live_ = useLiveRate();
 
   if (!accounts.length) return <Welcome nav={nav} />;
@@ -105,6 +106,11 @@ export function Today({ state, today, nav }: { state: State; today: string; nav:
         {unconfirmed.length > 0 && (
           <Banner kind="info" icon="calendarQ" action={<button class="btn small" onClick={() => nav.go('payments', { filter: 'unconfirmed' })}>Check</button>}>
             <b>{unconfirmed.length} payments need their day checked</b> — the sheet only showed the week they fall in.
+          </Banner>
+        )}
+        {out.length > 0 && (
+          <Banner kind="warn" icon="alert" action={<button class="btn small" onClick={() => nav.go('groceries')}>See</button>}>
+            <b>Take out of the freezer:</b> {out.map((x) => x.name).join(', ')}.
           </Banner>
         )}
         {use.length > 0 && (
