@@ -2424,3 +2424,44 @@ table.groceries td.qty {
   min-width: 0;
   margin: 0;
 }
+/* looks like the other small buttons; the real list lies on top of it, at 16px so that an iPhone does not zoom in */
+.pick {
+  position: relative;
+  gap: 2px;
+}
+.pick svg {
+  transform: rotate(90deg);
+}
+.pick select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  font-size: 16px;
+  opacity: 0;
+  cursor: pointer;
+}
+.pick.off {
+  opacity: 0.4;
+}
+.pick:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+/* the dated list has four columns: on a phone the move goes under the count */
+.move-under {
+  display: none;
+}
+@media (max-width: 700px) {
+  table.groceries.dated .move {
+    display: none;
+  }
+  table.groceries.dated .move-under {
+    display: block;
+    margin-top: 6px;
+  }
+}
+table.groceries.dated tr.band th {
+  border-left: 0;
+  border-right: 0;
+}

@@ -1,9 +1,18 @@
 import { describe, expect, test } from 'vitest';
-import { alarmFrom, groceryNotice, held, leftText, needsOut, pack, packText, stage, stock, takeOut, toFreezer, toFridge, toUse, withHeld } from '../src/engine/groceries';
+import { alarmFrom, groceryNotice, held, leftText, move, needsOut, pack, packText, stage, stock, takeOut, toUse, withHeld } from '../src/engine/groceries';
 import { merge, upgrade } from '../src/engine/merge';
 import { morningMessage } from '../src/engine/remind';
 import { emptyState, type GroceryItem } from '../src/engine/types';
 import { fixture, withGroceries } from './fixture';
+
+/** The one line that is left of it after the move, on a list with nothing else. */
+const alone = (x: GroceryItem, from: 'fridge' | 'freezer', n: number) => {
+  const r = move({ ...emptyState(1), groceries: { [x.id]: x } }, x, from, from === 'fridge' ? 'freezer' : 'fridge', n, 'new');
+  expect(r).toHaveLength(1);
+  return r[0];
+};
+const toFreezer = (x: GroceryItem, n = 1) => alone(x, 'fridge', n);
+const toFridge = (x: GroceryItem, n = 1) => alone(x, 'freezer', n);
 
 describe('the two-month alarm', () => {
   test('starts exactly two months before, also from a longer month', () => {
@@ -141,4 +150,47 @@ test('single things, and how many packs that is', () => {
   const s = (frozen: number): GroceryItem => ({ id: 's', place: 'fridge', name: 'Sausages', qty: 0, frozen, per: 8, u: 1 });
   const out = (x: GroceryItem) => toFridge(x, pack(x));
   expect([out(s(16)).qty, out(s(16)).frozen, out(s(5)).qty, out(s(5)).frozen]).toEqual([8, 8, 5, undefined]);
+});
+
+describe('to any other place', () => {
+  const run = (list: GroceryItem[], id: string, from: GroceryItem['place'], to: GroceryItem['place'], n: number, bb?: string) => {
+    const s = emptyState(1);
+    for (const x of list) s.groceries[x.id] = x;
+    for (const x of move(s, s.groceries[id], from, to, n, 'new', bb)) s.groceries[x.id] = x;
+    return Object.values(s.groceries).filter((x) => !x.del).map((x) => [x.id, x.place, x.qty, x.frozen, x.bb]);
+  };
+  const tin = (p: Partial<GroceryItem> = {}): GroceryItem => ({ id: 't', place: 'pantry', name: 'Chickpeas', size: '380 g', qty: 5, receipt: 'SO Organic', u: 1, ...p });
+  test('some go: a line of its own there, the rest stays; all go: the same line moves', () => {
+    expect(run([tin()], 't', 'pantry', 'ac', 2, '2028-01-31')).toEqual([['t', 'pantry', 3, undefined, undefined], ['new', 'ac', 2, undefined, '2028-01-31']]);
+    expect(run([tin()], 't', 'pantry', 'household', 5)).toEqual([['t', 'household', 5, undefined, undefined]]);
+    expect(run([tin()], 't', 'pantry', 'household', 99)).toEqual([['t', 'household', 5, undefined, undefined]]);
+  });
+  test('the same thing already there gets them added; another size or another date does not', () => {
+    const two = tin({ id: 'a', place: 'ac', qty: 2, bb: '2028-01-31', name: 'chickpeas ' });
+    expect(run([tin(), two], 't', 'pantry', 'ac', 5, '2028-01-31')).toEqual([['a', 'ac', 7, undefined, '2028-01-31']]);
+    expect(run([tin(), two], 't', 'pantry', 'ac', 5, '2028-03-31')).toEqual([['t', 'ac', 5, undefined, '2028-03-31'], ['a', 'ac', 2, undefined, '2028-01-31']]);
+    expect(run([tin(), two], 'a', 'ac', 'pantry', 1)).toEqual([['t', 'pantry', 6, undefined, undefined], ['a', 'ac', 1, undefined, '2028-01-31']]);
+    expect(run([tin(), tin({ id: 'b', place: 'household', size: '1 kg' })], 't', 'pantry', 'household', 5)).toHaveLength(2);
+  });
+  test('out of the cold: the other cold count stays where it is', () => {
+    const b = tin({ id: 'b', place: 'fridge', qty: 1, frozen: 2 });
+    expect(run([b], 'b', 'fridge', 'pantry', 1)).toEqual([['b', 'freezer', 2, undefined, undefined], ['new', 'pantry', 1, undefined, undefined]]);
+    expect(run([b], 'b', 'freezer', 'pantry', 2)).toEqual([['b', 'fridge', 1, undefined, undefined], ['new', 'pantry', 2, undefined, undefined]]);
+    // into the cold from a cupboard, next to what is there
+    expect(run([b, tin()], 't', 'pantry', 'freezer', 5)).toEqual([['b', 'fridge', 1, 7, undefined]]);
+    expect(run([tin({ id: 'f', place: 'freezer', qty: 3 }), tin()], 't', 'pantry', 'fridge', 1)).toEqual([['f', 'fridge', 1, 3, undefined], ['t', 'pantry', 4, undefined, undefined]]);
+  });
+  test('whatever goes where, not one is lost or made', () => {
+    const places = ['fridge', 'freezer', 'pantry', 'household', 'ac'] as const;
+    const s = emptyState(1);
+    s.groceries.t = tin({ qty: 20 });
+    let k = 0;
+    for (let i = 0; i < 400; i++) {
+      const spots = places.flatMap((p) => stock(s, p).filter((x) => held(x, p) > 0).map((x) => [p, x] as const));
+      const [from, x] = spots[(i * 7) % spots.length];
+      for (const y of move(s, x, from, places[(i * 3 + (i >> 3)) % 5], 1 + (i % 4), `n${k++}`, i % 2 ? '2028-01-31' : undefined)) s.groceries[y.id] = y;
+      const sum = places.flatMap((p) => stock(s, p).map((z) => held(z, p))).reduce((a, n) => a + n, 0);
+      expect(sum).toBe(20);
+    }
+  });
 });

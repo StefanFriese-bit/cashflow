@@ -7,12 +7,12 @@ import { addMonths, diffDays, short, weekday } from './dates';
 import type { GroceryItem, GroceryPlace, ISODate, State } from './types';
 import { live } from './types';
 
-export const PLACES: { v: GroceryPlace; label: string; short?: string }[] = [
-  { v: 'fridge', label: 'Fridge' },
-  { v: 'freezer', label: 'Freezer' },
-  { v: 'pantry', label: 'Pantry' },
-  { v: 'household', label: 'Household' },
-  { v: 'ac', label: 'Apocalypse Cupboard', short: 'AC' },
+export const PLACES: { v: GroceryPlace; label: string; the: string; short?: string }[] = [
+  { v: 'fridge', label: 'Fridge', the: 'the fridge' },
+  { v: 'freezer', label: 'Freezer', the: 'the freezer' },
+  { v: 'pantry', label: 'Pantry', the: 'the pantry' },
+  { v: 'household', label: 'Household', the: 'Household' },
+  { v: 'ac', label: 'Apocalypse Cupboard', the: 'the Apocalypse Cupboard', short: 'AC' },
 ];
 /** How long before the best-before date the alarm starts. */
 export const ALARM_MONTHS = 2;
@@ -57,20 +57,36 @@ export const held = (x: GroceryItem, place: GroceryPlace): number => (place === 
 export const withHeld = (x: GroceryItem, place: GroceryPlace, n: number): GroceryItem =>
   place === 'freezer' && x.place === 'fridge' ? { ...x, frozen: tidy(n) } : { ...x, qty: tidy(n) };
 
-/** From the fridge to the freezer, one or as many as said. All of them moved: it lives in the freezer now, and nothing asks for it back. */
-export function toFreezer(x: GroceryItem, many = 1): GroceryItem {
-  const n = Math.min(many, x.qty);
-  const frozen = tidy((x.frozen || 0) + n);
-  const qty = tidy(x.qty - n);
-  return qty > 0 ? { ...x, qty, frozen } : { ...x, place: 'freezer', qty: frozen, frozen: undefined };
+/** What is left of the line once that many have gone from this place. All gone: the line goes, unless the freezer still has some. */
+function without(x: GroceryItem, from: GroceryPlace, n: number): GroceryItem {
+  const rest = tidy(held(x, from) - n);
+  if (x.place !== from) return { ...x, frozen: rest > 0 ? rest : undefined };
+  if (rest > 0) return { ...x, qty: rest };
+  return x.frozen ? { ...x, place: 'freezer', qty: x.frozen, frozen: undefined } : { ...x, del: true };
 }
 
-/** From the freezer to the fridge. */
-export function toFridge(x: GroceryItem, many = 1): GroceryItem {
-  const inFreezer = held(x, 'freezer');
-  const n = Math.min(many, inFreezer);
-  const rest = tidy(inFreezer - n);
-  return { ...x, place: 'fridge', qty: tidy((x.place === 'fridge' ? x.qty : 0) + n), frozen: rest > 0 ? rest : undefined };
+/** Move that many to another place; gives back the lines that change. The same thing already there gets them added (in
+ *  the Apocalypse Cupboard only with the same date); otherwise it becomes a line of its own. Fridge and freezer stay one
+ *  line with two counts. All of it in the freezer: nothing asks for it back. */
+export function move(state: State, x: GroceryItem, from: GroceryPlace, to: GroceryPlace, many: number, freshId: string, bb?: ISODate): GroceryItem[] {
+  const n = Math.min(many, held(x, from));
+  if (!(n > 0) || from === to) return [];
+  const src = without(x, from, n);
+  const key = (y: GroceryItem) => `${y.name.trim()}|${(y.size || '').trim()}`.toLowerCase();
+  const same = [src, ...live(state.groceries).filter((y) => y.id !== x.id)].filter((y) => !y.del && key(y) === key(x));
+  const at = (place: GroceryPlace) => same.find((y) => y.place === place && (place !== 'ac' || y.bb === bb));
+  const cold = at('fridge');
+  const frozen = at('freezer');
+  const there = at(to);
+  let hit: GroceryItem;
+  if (to === 'freezer' && cold) hit = { ...cold, frozen: tidy((cold.frozen || 0) + n) };
+  else if (there) hit = { ...there, qty: tidy(there.qty + n) };
+  else if (to === 'fridge' && frozen) hit = { ...frozen, place: 'fridge', qty: n, frozen: frozen.qty };
+  else {
+    const low = to === 'fridge' || to === 'freezer' ? x.low : undefined;
+    hit = { ...x, id: src.del ? x.id : freshId, place: to, qty: n, frozen: undefined, low, bb: to === 'ac' ? bb : x.bb };
+  }
+  return hit.id === src.id ? [hit] : [src, hit];
 }
 
 /** Out or low in the fridge, with some in the freezer. */

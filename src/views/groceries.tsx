@@ -1,10 +1,10 @@
 // Groceries — what is in the fridge, the freezer, the pantry, the household things and the Apocalypse Cupboard. Plain lists; only the
-// Apocalypse Cupboard has best-before dates, and says two months ahead what to use. Packs move between fridge and
-// freezer (it asks how many), and the fridge says when to take one out. Kept apart from the cash flow.
+// Apocalypse Cupboard has best-before dates, and says two months ahead what to use. Anything moves to any other
+// place (it asks how many), and the fridge says when to take one out. Kept apart from the cash flow.
 import { useState } from 'preact/hooks';
 import type { Nav } from '../app';
 import { short } from '../engine/dates';
-import { ALARM_MONTHS, PLACES, held, leftText, needsOut, pack, packText, stage, stock, tidy, toFreezer, toFridge, withHeld, type Stage } from '../engine/groceries';
+import { ALARM_MONTHS, PLACES, held, leftText, move, needsOut, pack, packText, stage, stock, tidy, withHeld, type Stage } from '../engine/groceries';
 import type { GroceryItem, GroceryPlace, State } from '../engine/types';
 import { deleteGrocery, newId, saveGrocery } from '../store';
 import { Field, Icon, Seg, Sheet } from '../ui';
@@ -36,11 +36,11 @@ const blank = (place: GroceryPlace): GroceryItem => ({ id: newId('gr'), place, n
 export function Groceries({ state, today, nav, section }: { state: State; today: string; nav: Nav; section?: string }) {
   const at = PLACES.find((p) => p.v === section) || PLACES[0];
   const [open, setOpen] = useState<GroceryItem | null>(null);
-  const [moving, setMoving] = useState<string | null>(null);
+  const [moving, setMoving] = useState<{ id: string; to: GroceryPlace } | null>(null);
   const list = stock(state, at.v);
   const ac = at.v === 'ac';
   const fridge = at.v === 'fridge';
-  const moves = fridge || at.v === 'freezer';
+  const coldPlace = fridge || at.v === 'freezer';
   const out = fridge ? list.filter(needsOut) : [];
 
   const less = (x: GroceryItem) => {
@@ -50,10 +50,18 @@ export function Groceries({ state, today, nav, section }: { state: State; today:
       if (confirm(`Last one used? This takes ${x.name} off the list.`)) deleteGrocery(x.id);
     } else saveGrocery(withHeld(x, at.v, qty));
   };
-  const shift = (x: GroceryItem, n: number) => saveGrocery(fridge ? toFreezer(x, n) : toFridge(x, n));
-  /** Only one there: it goes. More: ask how many. */
-  const move = (x: GroceryItem) => (held(x, at.v) > 1 ? setMoving(x.id) : shift(x, held(x, at.v)));
-  const mover = moves && moving ? list.find((x) => x.id === moving) : undefined;
+  const shift = (x: GroceryItem, to: GroceryPlace, n: number, bb?: string, from = at.v) => move(state, x, from, to, n, newId('gr'), bb).forEach(saveGrocery);
+  /** Only one there: it goes. More, or to the Apocalypse Cupboard (which wants a date): ask. */
+  const pick = (x: GroceryItem, to: GroceryPlace) => (held(x, at.v) > 1 || to === 'ac' ? setMoving({ id: x.id, to }) : shift(x, to, held(x, at.v)));
+  const going = moving ? list.find((x) => x.id === moving.id) : undefined;
+  const mover = (x: GroceryItem) =>
+    fridge && needsOut(x) ? (
+      <button class="btn small primary" aria-label={`Take one ${x.name} out of the freezer`} onClick={() => shift(x, 'fridge', pack(x), undefined, 'freezer')}>
+        Take out
+      </button>
+    ) : (
+      <MoveTo item={x} at={at.v} disabled={held(x, at.v) <= 0} onPick={(to) => pick(x, to)} />
+    );
   /** The same thing in the other cold place, said under its name. */
   const other = (x: GroceryItem) => (x.place !== 'fridge' ? '' : fridge ? (x.frozen ? `${x.frozen} in the freezer` : '') : `${x.qty} in the fridge`);
   const row = (x: GroceryItem) => (
@@ -64,7 +72,7 @@ export function Groceries({ state, today, nav, section }: { state: State; today:
             {x.name}
             {x.size && <small>{x.size}</small>}
             {packText(held(x, at.v), x.per) && <small>{packText(held(x, at.v), x.per)}</small>}
-            {moves && other(x) && <small>{other(x)}</small>}
+            {coldPlace && other(x) && <small>{other(x)}</small>}
           </span>
         </button>
       </th>
@@ -80,19 +88,7 @@ export function Groceries({ state, today, nav, section }: { state: State; today:
           )}
         </td>
       )}
-      {moves && (
-        <td class="move">
-          {fridge && needsOut(x) ? (
-            <button class="btn small primary" aria-label={`Take one ${x.name} out of the freezer`} onClick={() => saveGrocery(toFridge(x, pack(x)))}>
-              Take out
-            </button>
-          ) : (
-            <button class="btn small" aria-label={`Move ${x.name} to the ${fridge ? 'freezer' : 'fridge'}`} disabled={held(x, at.v) <= 0} onClick={() => move(x)}>
-              {fridge ? 'To freezer' : 'To fridge'}
-            </button>
-          )}
-        </td>
-      )}
+      <td class="move">{mover(x)}</td>
       <td class="qty">
         <span class="step">
           <button aria-label={`One less ${x.name}`} disabled={held(x, at.v) <= 0} onClick={() => less(x)}>
@@ -103,6 +99,7 @@ export function Groceries({ state, today, nav, section }: { state: State; today:
             +
           </button>
         </span>
+        {ac && <span class="move-under">{mover(x)}</span>}
       </td>
     </tr>
   );
@@ -119,12 +116,12 @@ export function Groceries({ state, today, nav, section }: { state: State; today:
       </button>
       <div class="card tight days-card gr-card">
         {list.length ? (
-          <table class="days groceries">
+          <table class={`days groceries ${ac ? 'dated' : ''}`}>
             <thead>
               <tr>
                 <th scope="col">Item</th>
                 {ac && <th scope="col">Best before</th>}
-                {moves && <th scope="col" class="move">Move</th>}
+                <th scope="col" class="move">Move</th>
                 <th scope="col">In stock</th>
               </tr>
             </thead>
@@ -137,6 +134,7 @@ export function Groceries({ state, today, nav, section }: { state: State; today:
                       <th colSpan={3} scope="rowgroup">
                         <b>{b.label}</b> {b.rows.length}
                       </th>
+                      <th class="move" aria-hidden="true" />
                     </tr>
                     {b.rows.map(row)}
                   </tbody>
@@ -162,14 +160,14 @@ export function Groceries({ state, today, nav, section }: { state: State; today:
         )}
       </div>
 
-      {mover && (
+      {moving && going && (
         <MoveSheet
-          item={mover}
-          here={held(mover, at.v)}
-          from={fridge ? 'fridge' : 'freezer'}
-          to={fridge ? 'freezer' : 'fridge'}
-          onMove={(n) => {
-            shift(mover, n);
+          item={going}
+          here={held(going, at.v)}
+          from={at.v}
+          to={moving.to}
+          onMove={(n, bb) => {
+            shift(going, moving.to, n, bb);
             setMoving(null);
           }}
           onClose={() => setMoving(null)}
@@ -180,33 +178,72 @@ export function Groceries({ state, today, nav, section }: { state: State; today:
   );
 }
 
-/** One tap on a number moves that many, in whole packs where it comes in packs; the last button moves the lot. */
-function MoveSheet({ item, here, from, to, onMove, onClose }: { item: GroceryItem; here: number; from: string; to: string; onMove: (n: number) => void; onClose: () => void }) {
-  const [other, setOther] = useState('');
-  const per = here > pack(item) ? pack(item) : 1;
-  const some = Array.from({ length: Math.min(per > 1 ? 7 : 11, Math.ceil(here / per) - 1) }, (_, i) => i + 1);
-  const n = Number(other.replace(',', '.'));
+/** The list of the other places, opened by the phone or the Mac itself. */
+function MoveTo({ item, at, disabled, onPick }: { item: GroceryItem; at: GroceryPlace; disabled: boolean; onPick: (to: GroceryPlace) => void }) {
   return (
-    <Sheet title={`Move to the ${to}`} onClose={onClose}>
-      <p class="move-ask">
-        <b>{item.name}</b>: {here} in the {from}. How many go to the {to}?
-      </p>
-      <div class="move-some">
-        {some.map((n) => (
-          <button key={n} class="btn" aria-label={`Move ${n * per}`} onClick={() => onMove(n * per)}>
-            {per > 1 ? `${n} pack${n === 1 ? '' : 's'}` : n}
-          </button>
+    <span class={`btn small pick ${disabled ? 'off' : ''}`}>
+      Move to <Icon name="chevron" />
+      <select
+        aria-label={`Move ${item.name} to`}
+        disabled={disabled}
+        value=""
+        onChange={(e) => {
+          const to = e.currentTarget.value as GroceryPlace;
+          e.currentTarget.value = '';
+          if (to) onPick(to);
+        }}
+      >
+        <option value="" disabled hidden>
+          Move to
+        </option>
+        {PLACES.filter((p) => p.v !== at).map((p) => (
+          <option key={p.v} value={p.v}>
+            {p.label}
+          </option>
         ))}
-      </div>
-      <button class="btn primary block" onClick={() => onMove(here)}>
-        All {here}
+      </select>
+    </span>
+  );
+}
+
+/** One tap on a number moves that many, in whole packs where it comes in packs; the last button moves the lot.
+ *  On its way to the Apocalypse Cupboard it asks for the date first. */
+function MoveSheet({ item, here, from, to, onMove, onClose }: { item: GroceryItem; here: number; from: GroceryPlace; to: GroceryPlace; onMove: (n: number, bb?: string) => void; onClose: () => void }) {
+  const [other, setOther] = useState('');
+  const [bb, setBb] = useState(item.bb || '');
+  const the = (v: GroceryPlace) => PLACES.find((p) => p.v === v)!.the;
+  const per = here > pack(item) ? pack(item) : 1;
+  const some = Array.from({ length: Math.max(0, Math.min(per > 1 ? 7 : 11, Math.ceil(here / per) - 1)) }, (_, i) => i + 1);
+  const n = Number(other.replace(',', '.'));
+  const go = (many: number) => onMove(many, bb || undefined);
+  return (
+    <Sheet title={`Move to ${the(to)}`} onClose={onClose}>
+      <p class="move-ask">
+        <b>{item.name}</b>: {here} in {the(from)}.{here > 1 && ' How many move?'}
+      </p>
+      {to === 'ac' && (
+        <Field label="Best before" hint={bb ? undefined : 'No date filled in yet. Without one there is no alarm.'}>
+          <input class="input" type="date" value={bb} onInput={(e) => setBb(val(e))} />
+        </Field>
+      )}
+      {some.length > 0 && (
+        <div class="move-some">
+          {some.map((k) => (
+            <button key={k} class="btn" aria-label={`Move ${k * per}`} onClick={() => go(k * per)}>
+              {per > 1 ? `${k} pack${k === 1 ? '' : 's'}` : k}
+            </button>
+          ))}
+        </div>
+      )}
+      <button class="btn primary block" onClick={() => go(here)}>
+        {here > 1 ? `All ${here}` : 'Move it'}
       </button>
       {(per > 1 || here > 12) && (
         <div class="move-other">
           <Field label="Or another number">
             <input class="input" inputMode="decimal" value={other} onInput={(e) => setOther(val(e))} />
           </Field>
-          <button class="btn" disabled={!(n > 0 && n <= here)} onClick={() => onMove(tidy(n))}>
+          <button class="btn" disabled={!(n > 0 && n <= here)} onClick={() => go(tidy(n))}>
             Move
           </button>
         </div>

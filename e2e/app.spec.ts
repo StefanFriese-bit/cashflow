@@ -351,14 +351,13 @@ test('groceries: three lists, the two-month alarm, use one up, add two in a row'
   await expect(page.locator('[data-grocery]')).toHaveCount(1);
   await expect(page.locator('[data-grocery]')).toContainText('Pasta');
   await expect(menu.locator('.dot')).toHaveText('2');
-  // household things: a plain list, no dates and nothing to move
+  // household things: a plain list, no dates
   await page.getByRole('tab', { name: 'Household' }).click();
   await page.getByRole('button', { name: 'Add an item' }).click();
   await dlg.getByLabel('Item', { exact: true }).fill('Bin liners');
   await expect(dlg.getByLabel('Best before')).toHaveCount(0);
   await dlg.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.locator('[data-grocery]')).toHaveCount(1);
-  await expect(page.getByRole('button', { name: /^Move/ })).toHaveCount(0);
   await expect(menu.locator('.dot')).toHaveText('2');
   // it survives a reload, and nothing in the cash flow moved
   await page.reload();
@@ -388,7 +387,7 @@ test('groceries: butter to the freezer and back, and the word to take one out', 
       await page.setViewportSize({ width, height: size.height });
       await noSideScroll(page);
       const bad = await page.evaluate(() => {
-        const spill = [...document.querySelectorAll('.groceries td button, .groceries .who span')].filter((n) => {
+        const spill = [...document.querySelectorAll('.groceries td button, .groceries td .pick, .groceries .who span')].filter((n) => {
           const c = n.closest('td, th')!.getBoundingClientRect();
           const r = n.getBoundingClientRect();
           return r.right > c.right + 0.5 || r.left < c.left - 0.5;
@@ -403,24 +402,24 @@ test('groceries: butter to the freezer and back, and the word to take one out', 
   await fits();
   // three there: it asks how many, and closing it moves nothing
   const ask = page.getByRole('dialog').filter({ hasText: 'Move to the freezer' });
-  await butter.getByRole('button', { name: /^Move Butter/ }).click();
-  await expect(ask).toContainText('3 in the fridge. How many go to the freezer?');
+  await butter.getByLabel(/^Move Butter/).selectOption('freezer');
+  await expect(ask).toContainText('3 in the fridge. How many move?');
   await noSideScroll(page);
   await ask.getByRole('button', { name: 'Close' }).click();
   await expect(ask).toHaveCount(0);
   await expect(count('b')).toHaveText('3');
-  await butter.getByRole('button', { name: /^Move Butter/ }).click();
+  await butter.getByLabel(/^Move Butter/).selectOption('freezer');
   await ask.getByRole('button', { name: 'Move 2' }).click();
   await expect(ask).toHaveCount(0);
   // all the cheddar: nothing of it stays behind in the fridge
-  await page.getByRole('button', { name: /^Move Cheddar/ }).click();
+  await page.getByLabel(/^Move Cheddar/).selectOption({ label: 'Freezer' });
   await ask.getByRole('button', { name: 'All 3' }).click();
   await expect(page.locator('[data-grocery="c"]')).toHaveCount(0);
   await expect(count('b')).toHaveText('1');
   await expect(butter).toContainText('2 in the freezer');
   await expect(menu.locator('.dot')).toHaveCount(0);
   // one pack of sausages: it goes without asking, off the fridge list, and nothing asks for it back
-  await page.getByRole('button', { name: /^Move Vegetarian/ }).click();
+  await page.getByLabel(/^Move Vegetarian/).selectOption('freezer');
   await expect(page.locator('[data-grocery="v"]')).toHaveCount(0);
   await expect(menu.locator('.dot')).toHaveCount(0);
   // the butter is finished: the fridge, the menu and Today all say so
@@ -443,7 +442,7 @@ test('groceries: butter to the freezer and back, and the word to take one out', 
   await expect(count('v')).toHaveText('1');
   await expect(count('c')).toHaveText('3');
   await fits();
-  await page.getByRole('button', { name: /^Move Vegetarian.* to the fridge$/ }).click();
+  await page.getByLabel(/^Move Vegetarian/).selectOption('fridge');
   await expect(page.locator('[data-grocery="v"]')).toHaveCount(0);
   // the form: both counts, and its own "low"
   await butter.locator('.who').click();
@@ -477,7 +476,7 @@ test('groceries: single things counted, moved in whole packs', async ({ page }) 
   if (await pop.isVisible().catch(() => false)) await pop.getByRole('button', { name: 'OK' }).click();
   const row = (id: string) => page.locator(`[data-grocery="${id}"]`);
   await expect(row('s')).toContainText('3 packs of 8');
-  await row('s').getByRole('button', { name: /^Move Veg/ }).click();
+  await row('s').getByLabel(/^Move Veg/).selectOption('freezer');
   const ask = page.getByRole('dialog').filter({ hasText: 'Move to the freezer' });
   await noSideScroll(page);
   await expect(ask.getByRole('button', { name: 'Move 24' })).toHaveCount(0);
@@ -487,7 +486,7 @@ test('groceries: single things counted, moved in whole packs', async ({ page }) 
   await ask.getByRole('button', { name: 'Move', exact: true }).click();
   await expect(row('s')).toContainText('2 packs of 8 + 5');
   await expect(row('s')).toContainText('3 in the freezer');
-  await row('s').getByRole('button', { name: /^Move Veg/ }).click();
+  await row('s').getByLabel(/^Move Veg/).selectOption('freezer');
   await ask.getByRole('button', { name: 'Move 16' }).click();
   await expect(row('s').locator('.step b')).toHaveText('5');
   // three figures still fit, on the narrowest phone too
@@ -507,4 +506,61 @@ test('groceries: single things counted, moved in whole packs', async ({ page }) 
   await expect(dlg).toContainText('2 packs of 22');
   await dlg.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(row('l').locator('.step b')).toHaveText('44');
+});
+
+test('groceries: from the pantry to the Apocalypse Cupboard with a date, and back out', async ({ page }) => {
+  const s = withGroceries();
+  s.groceries = {
+    c: { id: 'c', place: 'pantry', name: 'Chickpeas', size: '380 g, organic', qty: 5, u: 1 },
+    h: { id: 'h', place: 'pantry', name: 'Honey', qty: 1, u: 1 },
+  };
+  await open(page, '2027-01-02T09:00:00Z', '#/groceries?s=pantry', {}, s);
+  const pop = page.getByRole('alertdialog', { name: 'Payments due soon' });
+  if (await pop.isVisible().catch(() => false)) await pop.getByRole('button', { name: 'OK' }).click();
+  const menu = page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /Groceries/ });
+  const list = page.locator('.gr-card');
+  const ask = page.getByRole('dialog').filter({ hasText: 'Move to the Apocalypse Cupboard' });
+  const chick = page.getByLabel(/^Move Chickpeas/).filter({ visible: true });
+  await expect(chick.locator('option:not([hidden])')).toHaveText(['Fridge', 'Freezer', 'Household', 'Apocalypse Cupboard']);
+  await chick.selectOption('ac');
+  await ask.getByLabel('Best before').fill('2027-02-15');
+  await noSideScroll(page);
+  await ask.getByRole('button', { name: 'Move 2' }).click();
+  await expect(page.locator('[data-grocery="c"] .step b')).toHaveText('3');
+  await expect(menu.locator('.dot')).toHaveText('1'); // its alarm works at once
+  // one honey: still asks, for the date; then it is off the pantry
+  await page.getByLabel(/^Move Honey/).filter({ visible: true }).selectOption('ac');
+  await ask.getByRole('button', { name: 'Move it' }).click();
+  await expect(list).not.toContainText('Honey');
+  await page.getByRole('tab', { name: 'Apocalypse Cupboard' }).click();
+  await expect(page.locator('[data-band="soon"]')).toContainText('Chickpeas');
+  await expect(page.locator('[data-band="nodate"]')).toContainText('Honey');
+  // nothing cut off, on the narrowest phone too
+  const size = page.viewportSize()!;
+  for (const width of [size.width, 360]) {
+    await page.setViewportSize({ width, height: size.height });
+    await noSideScroll(page);
+    const bad = await page.evaluate(() =>
+      [...document.querySelectorAll('.groceries td button, .groceries td .pick, .groceries .who span')].filter((n) => {
+        const c = n.closest('td, th')!.getBoundingClientRect();
+        const r = n.getBoundingClientRect();
+        return r.width > 0 && (r.right > c.right + 0.5 || r.left < c.left - 0.5);
+      }).length,
+    );
+    expect(bad).toBe(0);
+    // the count is the last column, right up to the edge: no empty column beside it squeezing the names
+    const gap = await page.evaluate(() => document.querySelector('.gr-card')!.getBoundingClientRect().right - document.querySelector('.groceries td.qty')!.getBoundingClientRect().right);
+    expect(gap).toBeLessThan(3);
+    // a band is one colour from edge to edge
+    const colours = await page.evaluate(() => new Set([...document.querySelectorAll('.groceries tr.band > *')].map((n) => getComputedStyle(n).backgroundColor)).size);
+    expect(colours).toBe(1);
+  }
+  await page.setViewportSize(size);
+  // back to the pantry: added to the three that stayed
+  await chick.selectOption('pantry');
+  await page.getByRole('dialog').getByRole('button', { name: 'All 2' }).click();
+  await expect(list).not.toContainText('Chickpeas');
+  await page.getByRole('tab', { name: 'Pantry' }).click();
+  await expect(page.locator('[data-grocery]')).toHaveCount(1);
+  await expect(page.locator('[data-grocery="c"] .step b')).toHaveText('5');
 });
