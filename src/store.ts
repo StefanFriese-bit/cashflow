@@ -1,6 +1,6 @@
 import { useEffect, useReducer } from 'preact/hooks';
 import { merge, sameContent, upgrade } from './engine/merge';
-import type { Balance, CollectionName, Goal, GroceryItem, Item, Loan, Note, Occ, Override, Repayment, SavingsMove, Settings, State } from './engine/types';
+import type { Balance, CollectionName, Goal, GroceryCat, GroceryItem, Item, Loan, Note, Occ, Override, Repayment, SavingsMove, Settings, State } from './engine/types';
 import { emptyState } from './engine/types';
 import { familyPage } from './mode';
 import { GROCERY_REPO, readFile, writeFile, SyncError, type Conn } from './sync/github';
@@ -192,6 +192,9 @@ export function deleteTravel(c: 'trips' | 'travelSteps' | 'travelNotes', id: str
 export function saveGrocery(x: GroceryItem) {
   put('groceries', x);
 }
+export function saveGroceryCat(c: GroceryCat) {
+  put('groceryCats', c);
+}
 export function deleteGrocery(id: string) {
   const x = state.groceries[id];
   if (x) put('groceries', { ...x, del: true });
@@ -278,7 +281,7 @@ export function syncNow(fetcher: typeof fetch = fetch): Promise<void> {
 }
 
 /** The groceries and nothing else: all that is ever written to, or taken from, the store the family can open. */
-const groceriesOnly = (s: State): State => ({ ...emptyState(0), groceries: s.groceries });
+const groceriesOnly = (s: State): State => ({ ...emptyState(0), groceries: s.groceries, groceryCats: s.groceryCats });
 
 /** One file in step with this device. False: others kept saving in between. */
 async function syncFile(conn: Conn, path: string, part: (s: State) => State, text: (s: State) => string, note: string, fetcher: typeof fetch): Promise<boolean> {
@@ -299,7 +302,7 @@ async function syncFile(conn: Conn, path: string, part: (s: State) => State, tex
   return false;
 }
 const syncGroceries = (conn: Conn, fetcher: typeof fetch) =>
-  syncFile(conn, GROCERY_PATH, groceriesOnly, (s) => JSON.stringify({ v: 1, groceries: s.groceries }, null, 1), 'Groceries', fetcher);
+  syncFile(conn, GROCERY_PATH, groceriesOnly, (s) => JSON.stringify({ v: 1, groceries: s.groceries, groceryCats: s.groceryCats }, null, 1), 'Groceries', fetcher);
 
 /** LifeLine's own key and the groceries store: unknown until tried, and not tried again all day when it cannot see it. */
 let familyStore: 'unknown' | 'yes' | 'no' = 'unknown';
@@ -331,10 +334,10 @@ async function syncOnce(fetcher: typeof fetch) {
         }
       };
       await shared();
-      const had = state.groceries;
+      const had = [state.groceries, state.groceryCats];
       const who = state.people[me() || '']?.name || 'someone';
       ok = await syncFile(conn, DATA_PATH, (s) => s, (s) => JSON.stringify(s, null, 1), `Update by ${who}`, fetcher);
-      if (state.groceries !== had) await shared(); // the plan brought something new: on to the family as well
+      if (state.groceries !== had[0] || state.groceryCats !== had[1]) await shared(); // the plan brought something new: on to the family as well
     }
     if (!ok) return setStatus({ kind: 'error', message: 'Could not save after several tries — will try again shortly.' });
     if (changes === before) {

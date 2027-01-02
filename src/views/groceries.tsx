@@ -3,10 +3,12 @@
 // place (it asks how many), and the fridge says when to take one out. Kept apart from the cash flow.
 import { useState } from 'preact/hooks';
 import { short } from '../engine/dates';
+import { catOf, categories } from '../engine/categories';
 import { ALARM_MONTHS, PLACES, belowMin, held, isShort, asked, leftText, move, needsOut, pack, packText, show, stage, stock, tidy, withHeld, type Stage } from '../engine/groceries';
 import type { GroceryItem, GroceryPlace, State } from '../engine/types';
 import { deleteGrocery, newId, saveGrocery } from '../store';
 import { Field, Icon, Seg, Sheet } from '../ui';
+import { CatPick, CategoriesSheet, byCategory } from './categories';
 import { Changes } from './changes';
 import { Shopping } from './shopping';
 
@@ -66,7 +68,9 @@ function Stock({ state, today, section }: { state: State; today: string; section
   const at = PLACES.find((p) => p.v === section) || PLACES[0];
   const [open, setOpen] = useState<GroceryItem | null>(null);
   const [moving, setMoving] = useState<{ id: string; to: GroceryPlace } | null>(null);
+  const [catsOpen, setCatsOpen] = useState(false);
   const list = stock(state, at.v);
+  const cats = categories(state);
   const ac = at.v === 'ac';
   const fridge = at.v === 'fridge';
   const coldPlace = fridge || at.v === 'freezer';
@@ -104,7 +108,17 @@ function Stock({ state, today, section }: { state: State; today: string; section
             {coldPlace && other(x) && <small>{other(x)}</small>}
           </span>
         </button>
+        {!ac && (
+          <span class="cat-under">
+            <CatPick item={x} cats={cats} />
+          </span>
+        )}
       </th>
+      {!ac && (
+        <td class="cat">
+          <CatPick item={x} cats={cats} />
+        </td>
+      )}
       {ac && (
         <td class={`bb ${stage(x, today)}`}>
           {x.bb ? (
@@ -142,6 +156,9 @@ function Stock({ state, today, section }: { state: State; today: string; section
     <div>
       <button class="btn primary small" onClick={() => setOpen(blank(at.v))}>
         <Icon name="plus" /> Add an item
+      </button>{' '}
+      <button class="btn small" onClick={() => setCatsOpen(true)}>
+        <Icon name="list" /> Categories
       </button>
       <div class="card tight days-card gr-card">
         {list.length ? (
@@ -150,6 +167,7 @@ function Stock({ state, today, section }: { state: State; today: string; section
               <tr>
                 <th scope="col">Item</th>
                 {ac && <th scope="col">Best before</th>}
+                {!ac && <th scope="col" class="cat">Category</th>}
                 <th scope="col" class="move">Move</th>
                 <th scope="col" class="qty">In stock</th>
                 {!ac && <th scope="col" class="min">Min</th>}
@@ -177,11 +195,22 @@ function Stock({ state, today, section }: { state: State; today: string; section
                       <th colSpan={4} scope="rowgroup">
                         <b>Take one out of the freezer</b> {out.length}
                       </th>
+                      <th class="cat" aria-hidden="true" />
                     </tr>
                     {out.map(row)}
                   </tbody>
                 )}
-                <tbody>{list.filter((x) => !out.includes(x)).map(row)}</tbody>
+                {byCategory(list.filter((x) => !out.includes(x)), cats).map(({ cat, rows }) => (
+                  <tbody key={cat.id} data-cat={cat.id}>
+                    <tr class="band">
+                      <th colSpan={4} scope="rowgroup">
+                        <b>{cat.name}</b> {rows.length}
+                      </th>
+                      <th class="cat" aria-hidden="true" />
+                    </tr>
+                    {rows.map(row)}
+                  </tbody>
+                ))}
               </>
             )}
           </table>
@@ -203,6 +232,7 @@ function Stock({ state, today, section }: { state: State; today: string; section
           onClose={() => setMoving(null)}
         />
       )}
+      {catsOpen && <CategoriesSheet state={state} onClose={() => setCatsOpen(false)} />}
       {open && <GroceryEditor key={open.id} state={state} item={open} onClose={() => setOpen(null)} onNext={(place) => setOpen(blank(place))} />}
     </div>
   );
@@ -312,6 +342,7 @@ function GroceryEditor({ state, item, onClose, onNext }: { state: State; item: G
   const [d, setD] = useState(item);
   const [qty, setQty] = useState(String(item.qty));
   const isNew = !state.groceries[item.id];
+  const cats = categories(state);
   const [frozen, setFrozen] = useState(item.frozen === undefined ? '' : String(item.frozen));
   const num = (s: string) => (s.trim() === '' ? NaN : Number(s.replace(',', '.')));
   const n = num(qty);
@@ -350,6 +381,15 @@ function GroceryEditor({ state, item, onClose, onNext }: { state: State; item: G
       </Field>
       <Field label="Item">
         <input class="input" value={d.name} autoComplete="off" onInput={(e) => setD({ ...d, name: val(e) })} />
+      </Field>
+      <Field label="Category">
+        <select class="input" value={catOf(d, cats)} onChange={(e) => setD({ ...d, cat: e.currentTarget.value })}>
+          {cats.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
       </Field>
       <Field label="Size (optional)">
         <input class="input" value={d.size || ''} placeholder="e.g. 400 g tin" autoComplete="off" onInput={(e) => setD({ ...d, size: val(e) })} />

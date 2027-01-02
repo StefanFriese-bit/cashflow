@@ -2353,7 +2353,7 @@ table.groceries button.who {
 table.groceries button.who span {
   min-width: 0;
 }
-table.groceries thead th:nth-child(2):not(.move) {
+table.groceries.dated thead th:nth-child(2) {
   width: 108px;
 }
 table.groceries tr.band.past b,
@@ -2461,7 +2461,7 @@ table.groceries td.qty {
     margin-top: 6px;
   }
 }
-table.groceries.dated tr.band th {
+table.groceries tr.band th {
   border-left: 0;
   border-right: 0;
 }
@@ -2709,4 +2709,85 @@ table.groceries td.min .input {
   table.groceries td.min {
     width: 48px;
   }
+}
+/* categories: a column on a wide screen, under the name on a phone */
+table.groceries thead th.cat {
+  width: 200px;
+  text-align: left;
+}
+table.groceries td.cat {
+  text-align: left;
+}
+.cat-pick {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--ink-2);
+  font-size: 14px;
+  font-weight: 500;
+}
+.cat-pick svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  transform: rotate(90deg);
+}
+.cat-pick select {
+  position: absolute;
+  inset: -6px 0;
+  width: 100%;
+  opacity: 0;
+  font-size: 16px;
+  cursor: pointer;
+}
+.cat-pick:focus-within {
+  outline: 2px solid color-mix(in srgb, var(--a) 55%, transparent);
+  border-radius: 6px;
+}
+.cat-under {
+  display: none;
+}
+@media (max-width: 700px) {
+  table.groceries .cat {
+    display: none;
+  }
+  .cat-under {
+    display: block;
+    margin-top: 4px;
+  }
+  .cat-under .cat-pick {
+    color: var(--ink-3);
+    font-size: 12.5px;
+  }
+}
+.cat-new {
+  margin: 0 0 14px;
+}
+.cat-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cat-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.cat-list .input {
+  flex: 1;
+  min-width: 0;
+}
+.cat-list .input.fixed {
+  border-color: transparent;
+  background: none;
+}
+.cat-list b {
+  min-width: 24px;
+  text-align: right;
+}
+.cat-list .iconbtn:disabled {
+  visibility: hidden;
 }

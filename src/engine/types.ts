@@ -218,9 +218,14 @@ export interface GroceryItem extends Rec {
   per?: number; // how many come in one pack, when it is sold in packs: 22 bags
   frozen?: number; // fridge items only: the reserve of the same thing in the freezer
   low?: number; // fridge items only: say "take one out" when the fridge is down to this many (unset = 0, finished)
+  cat?: string; // its category, when chosen by hand (unset = guessed from the name)
   min?: number; // how many there should always be; below it, it goes on the shopping list (unset = when finished)
   bb?: ISODate; // best before
   receipt?: string; // the shop's own name for it, to recognise it on the next receipt
+}
+
+export interface GroceryCat extends Rec {
+  name: string;
 }
 
 export interface Settings {
@@ -250,6 +255,7 @@ export interface State {
   travelSteps: Record<string, TravelStep>;
   travelNotes: Record<string, TravelNote>;
   groceries: Record<string, GroceryItem>;
+  groceryCats: Record<string, GroceryCat>; // only the added and changed ones; the standard ones are in categories.ts
   settings: Settings;
 }
 
@@ -270,6 +276,7 @@ export const COLLECTIONS = [
   'travelSteps',
   'travelNotes',
   'groceries',
+  'groceryCats',
 ] as const;
 export type CollectionName = (typeof COLLECTIONS)[number];
 
@@ -305,6 +312,7 @@ export function emptyState(now = Date.now()): State {
     travelSteps: {},
     travelNotes: {},
     groceries: {},
+    groceryCats: {},
     settings: { rate: 22, trackFrom: '2026-11-10', remindDays: 2, u: now },
   };
 }

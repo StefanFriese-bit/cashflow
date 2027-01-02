@@ -242,3 +242,44 @@ test('the minimum: at it nothing happens, below it the shopping list has it; bou
   await expect(page.getByText('Nothing to buy.')).toBeVisible();
   await expect.poll(() => gh.groceries().c.qty).toBe(1.5);
 });
+
+test('categories: guessed, changed in the list, added, renamed and removed', async ({ page, context }) => {
+  page.on('dialog', (d) => d.accept());
+  const gh = gitHub(plan());
+  gh.stores['cashflow-groceries']['groceries.json'] = { text: JSON.stringify({ v: 1, groceries: plan().groceries }), sha: 'g' };
+  await gh.on(context);
+  await page.goto(`groceries/#k=${FAMILY}`);
+  await page.getByRole('tab', { name: 'Pantry' }).click();
+  await expect(page.locator('[data-cat="tins"]')).toContainText('Chopped tomatoes');
+  await page.getByRole('button', { name: 'Categories' }).click();
+  const dlg = page.getByRole('dialog');
+  await dlg.getByLabel('New category').fill('refills');
+  await expect(dlg.getByRole('button', { name: 'Add', exact: true })).toBeDisabled(); // there already
+  await dlg.getByLabel('New category').fill('Camping');
+  await dlg.getByRole('button', { name: 'Add', exact: true }).click();
+  await dlg.getByLabel('Name of Refills').fill('Refill jars');
+  await dlg.getByLabel('Name of Refills').press('Enter');
+  await expect(dlg.getByLabel('Name of Refill jars')).toBeVisible();
+  await noSideScroll(page);
+  await dlg.getByRole('button', { name: 'Close' }).click();
+  const pick = page.getByLabel('Category of Chopped tomatoes').filter({ visible: true });
+  await pick.selectOption({ label: 'Camping' });
+  const band = page.locator('tbody', { has: page.locator('tr.band', { hasText: 'Camping' }) });
+  await expect(band).toContainText('Chopped tomatoes');
+  await expect.poll(() => Object.values((JSON.parse(gh.stores['cashflow-groceries']['groceries.json'].text).groceryCats ?? {}) as Record<string, { name: string }>).map((c) => c.name).sort()).toEqual(['Camping', 'Refill jars']);
+  // the whole row still lies inside the list, on the narrowest phone too
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: 360, height: size.height });
+  const gap = await page.evaluate(() => document.querySelector('.gr-card')!.getBoundingClientRect().right - document.querySelector('.groceries td.min')!.getBoundingClientRect().right);
+  expect(Math.abs(gap)).toBeLessThan(3);
+  await page.setViewportSize(size);
+  await noSideScroll(page);
+  // removed: its things go to Other
+  await page.getByRole('button', { name: 'Categories' }).click();
+  await dlg.getByRole('button', { name: 'Remove Camping' }).click();
+  await dlg.getByRole('button', { name: 'Close' }).click();
+  await expect(page.locator('[data-cat="other"]')).toContainText('Chopped tomatoes');
+  await page.reload();
+  await page.getByRole('tab', { name: 'Pantry' }).click();
+  await expect(page.locator('[data-cat="other"]')).toContainText('Chopped tomatoes');
+});

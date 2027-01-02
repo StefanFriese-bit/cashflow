@@ -115,7 +115,7 @@ describe('sync with the private store', () => {
     localStorage.setItem('cashflow-conn', JSON.stringify({ owner: 'o', repo: 'r', token: 't' }));
     await store.syncNow(gh.fetcher); // one round, on a device that starts empty
     const file = JSON.parse(grocery.get('groceries.json')!.text);
-    expect(Object.keys(file)).toEqual(['v', 'groceries']);
+    expect(Object.keys(file)).toEqual(['v', 'groceries', 'groceryCats']);
     expect(Object.keys(file.groceries)).toEqual(['m']);
     expect(grocery.size).toBe(1);
     expect(store.familyStoreState()).toBe('yes');
