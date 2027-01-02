@@ -453,3 +453,28 @@ test('the number in stock can be typed: 30 eggs at once, one and a half boxes, p
   await tins.press('Enter');
   await expect(tins).toHaveCount(0);
 });
+
+test('a typed number is saved by a tap on nothing, and by leaving the app', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 800 }, hasTouch: true, serviceWorkers: 'block' });
+  const gh = gitHub(plan());
+  gh.stores['cashflow-groceries']['groceries.json'] = { text: JSON.stringify({ v: 1, groceries: { s: { id: 's', place: 'household', name: 'Salt', qty: 2, u: 1 } } }), sha: 'g' };
+  await gh.on(context);
+  const page = await context.newPage();
+  await page.goto(`${baseURL}groceries/#k=${FAMILY}`);
+  await page.getByRole('tab', { name: 'Household' }).tap();
+  const box = page.getByLabel('In stock Salt');
+  await box.tap();
+  await box.pressSequentially('1.5');
+  await page.getByRole('heading', { name: 'Groceries' }).tap();
+  await expect(box).toHaveValue('1½');
+  await box.tap();
+  await box.pressSequentially('0.5');
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  await expect(box).toHaveValue('½');
+  const min = page.getByLabel('Minimum Salt');
+  await min.tap();
+  await min.pressSequentially('1');
+  await page.getByRole('heading', { name: 'Groceries' }).tap();
+  await expect.poll(() => gh.groceries().s).toMatchObject({ qty: 0.5, min: 1 });
+  await context.close();
+});

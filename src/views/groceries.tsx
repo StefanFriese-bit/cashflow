@@ -1,7 +1,7 @@
 // Groceries — what is in the fridge, the freezer, the pantry, the household things and the Apocalypse Cupboard. Plain lists; only the
 // Apocalypse Cupboard has best-before dates, and says two months ahead what to use. Anything moves to any other
 // place (it asks how many), and the fridge says when to take one out. Kept apart from the cash flow.
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { short } from '../engine/dates';
 import { catOf, categories } from '../engine/categories';
 import { ALARM_MONTHS, PLACES, amount, amountOf, counted, factor, type Count, belowMin, find, held, isShort, asked, leftText, move, needsOut, pack, packText, show, stage, stock, tidy, withHeld, type Stage } from '../engine/groceries';
@@ -66,7 +66,23 @@ export function Groceries({ state, today, section, onTab, family }: { state: Sta
   );
 }
 
+/** A typed number is saved when its box is left. A tap on an empty part of the page, or going to another app, does not
+ *  leave a box by itself on a phone: here it does. */
+function useLeaveBox() {
+  useEffect(() => {
+    const leave = (e: Event) => {
+      const box = document.activeElement;
+      if (!(box instanceof HTMLInputElement) || !box.matches('.step input, td.min input')) return;
+      if (e.type === 'pointerdown' ? e.target !== box : e.type === 'pagehide' || document.visibilityState === 'hidden') box.blur();
+    };
+    const on = ['pointerdown', 'visibilitychange', 'pagehide'];
+    on.forEach((t) => window.addEventListener(t, leave, true)); // first, so that what follows (sending it off) has it
+    return () => on.forEach((t) => window.removeEventListener(t, leave, true));
+  }, []);
+}
+
 function Stock({ state, today, section, text, onText, onPlace }: { state: State; today: string; section?: string; text: string; onText: (t: string) => void; onPlace: (p: GroceryPlace) => void }) {
+  useLeaveBox();
   const at = PLACES.find((p) => p.v === section) || PLACES[0];
   const [open, setOpen] = useState<GroceryItem | null>(null);
   const [moving, setMoving] = useState<{ id: string; to: GroceryPlace } | null>(null);
