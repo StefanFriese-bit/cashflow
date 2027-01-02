@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { b64decode, b64encode } from '../src/sync/github';
 import { fixture } from './fixture';
 
@@ -148,5 +148,30 @@ describe('sync with the private store', () => {
     expect(store.syncStatus().kind).toBe('ok');
     expect(store.familyStoreState()).toBe('no');
     expect(asks).toBe(1);
+  });
+});
+
+describe('a phone put away in the middle of fetching', () => {
+  test('the request that never answers is given up, and the next one gets the new list', async () => {
+    const store = await import('../src/store');
+    store.__resetForTests();
+    localStorage.setItem('cashflow-conn', JSON.stringify({ owner: 'o', repo: 'r', token: 't' }));
+    const gh = fakeGitHub();
+    gh.put('data.json', JSON.stringify(fixture(5)));
+    vi.useFakeTimers();
+    try {
+      let hang = true;
+      const f = ((u: any, o: any) => (hang ? new Promise((_, no) => o?.signal?.addEventListener('abort', () => no(new DOMException('gone', 'AbortError')))) : gh.fetcher(u, o))) as typeof fetch;
+      let over = false;
+      void store.syncNow(f).then(() => (over = true));
+      await vi.advanceTimersByTimeAsync(20000);
+      expect(over).toBe(true);
+      hang = false;
+      await store.syncNow(f);
+      expect(store.getState().items.rent.amount).toBe(1200);
+      expect(store.syncStatus().kind).toBe('ok');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

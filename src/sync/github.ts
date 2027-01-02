@@ -21,6 +21,14 @@ export const GROCERY_REPO = 'cashflow-groceries';
 
 const API = 'https://api.github.com';
 
+/** A phone that is put away in the middle of a request may never get its answer. Given up after a while, or nothing would be fetched again until the app was closed. */
+const PATIENCE = 15000;
+function send(fetcher: typeof fetch, url: string, init: RequestInit): Promise<Response> {
+  const stop = new AbortController();
+  setTimeout(() => stop.abort(), PATIENCE);
+  return fetcher(url, { ...init, signal: stop.signal });
+}
+
 function headers(c: Conn): HeadersInit {
   return {
     Authorization: `Bearer ${c.token}`,
@@ -50,17 +58,17 @@ function explain(status: number): string {
 
 /** Can this key see that store? */
 export async function canSee(c: Conn, fetcher = fetch): Promise<boolean> {
-  const r = await fetcher(`${API}/repos/${c.owner}/${c.repo}`, { headers: headers(c), cache: 'no-store' });
+  const r = await send(fetcher, `${API}/repos/${c.owner}/${c.repo}`, { headers: headers(c), cache: 'no-store' });
   if (r.ok) return true;
   if (r.status === 404 || r.status === 403) return false;
   throw new SyncError(r.status, explain(r.status));
 }
 
 export async function readFile(c: Conn, path: string, fetcher = fetch): Promise<{ text: string; sha: string } | null> {
-  const r = await fetcher(`${API}/repos/${c.owner}/${c.repo}/contents/${path}?t=${Date.now()}`, { headers: headers(c), cache: 'no-store' });
+  const r = await send(fetcher, `${API}/repos/${c.owner}/${c.repo}/contents/${path}?t=${Date.now()}`, { headers: headers(c), cache: 'no-store' });
   if (r.status === 404) {
     // 404 is also what GitHub says when the key cannot see the repo: check the repo itself
-    const repo = await fetcher(`${API}/repos/${c.owner}/${c.repo}`, { headers: headers(c), cache: 'no-store' });
+    const repo = await send(fetcher, `${API}/repos/${c.owner}/${c.repo}`, { headers: headers(c), cache: 'no-store' });
     if (!repo.ok) throw new SyncError(repo.status, explain(repo.status));
     return null;
   }
@@ -74,7 +82,7 @@ export async function readFile(c: Conn, path: string, fetcher = fetch): Promise<
 export async function writeFile(c: Conn, path: string, text: string, sha: string | null, message: string, fetcher = fetch): Promise<string | 'conflict'> {
   const body: Record<string, unknown> = { message, content: b64encode(text) };
   if (sha) body.sha = sha;
-  const r = await fetcher(`${API}/repos/${c.owner}/${c.repo}/contents/${path}`, { method: 'PUT', headers: { ...headers(c), 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const r = await send(fetcher, `${API}/repos/${c.owner}/${c.repo}/contents/${path}`, { method: 'PUT', headers: { ...headers(c), 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   if (r.status === 409 || r.status === 422) return 'conflict';
   if (!r.ok) throw new SyncError(r.status, explain(r.status));
   const j = await r.json();
@@ -84,6 +92,6 @@ export async function writeFile(c: Conn, path: string, text: string, sha: string
 export async function deleteFile(c: Conn, path: string, message: string, fetcher = fetch): Promise<void> {
   const cur = await readFile(c, path, fetcher);
   if (!cur) return;
-  const r = await fetcher(`${API}/repos/${c.owner}/${c.repo}/contents/${path}`, { method: 'DELETE', headers: { ...headers(c), 'Content-Type': 'application/json' }, body: JSON.stringify({ message, sha: cur.sha }) });
+  const r = await send(fetcher, `${API}/repos/${c.owner}/${c.repo}/contents/${path}`, { method: 'DELETE', headers: { ...headers(c), 'Content-Type': 'application/json' }, body: JSON.stringify({ message, sha: cur.sha }) });
   if (!r.ok && r.status !== 404) throw new SyncError(r.status, explain(r.status));
 }

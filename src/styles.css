@@ -2680,7 +2680,14 @@ table.groceries tr.band th {
   color: var(--ink-2);
 }
 .ch-sync {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
   margin: 18px 0 0;
+}
+.ch-sync small {
+  width: 100%;
 }
 .ch-list .many {
   flex: none;

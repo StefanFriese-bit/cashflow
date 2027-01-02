@@ -9,6 +9,7 @@ import { markPaid, me, setMe, useStore } from './store';
 import { Icon } from './ui';
 import { Compare } from './views/compare';
 import { ItemEditor, OccSheet, findOcc, newItem } from './views/editors';
+import { Latest } from './views/syncline';
 import { Groceries } from './views/groceries';
 import { Loans } from './views/loans';
 import { Payments, type PayFilter } from './views/payments';
@@ -183,6 +184,7 @@ export function App() {
         {route === 'loans' && <Loans state={state} today={today} nav={nav} />}
         {route === 'travel' && <Travel state={state} today={today} nav={nav} section={params.s} />}
         {route === 'groceries' && <Groceries state={state} today={today} section={params.s} onTab={(s) => nav.go('groceries', s === 'fridge' ? undefined : { s })} />}
+        {route === 'groceries' && <Latest />}
         {route === 'settings' && <Settings state={state} />}
       </main>
 

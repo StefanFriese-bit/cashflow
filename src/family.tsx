@@ -8,7 +8,7 @@ import { getConn, setConn, startSyncLoop, useStore, useSyncStatus } from './stor
 import { GROCERY_REPO, OWNER } from './sync/github';
 import { Banner, Field } from './ui';
 import { Groceries } from './views/groceries';
-import { SyncLine } from './views/syncline';
+import { Latest } from './views/syncline';
 import './styles.css';
 
 function connect(key: string) {
@@ -61,9 +61,7 @@ function Family() {
         ) : (
           <>
             <Groceries family state={state} today={today} section={tab} onTab={setTab} />
-            <p class="ch-sync">
-              <SyncLine />
-            </p>
+            <Latest />
           </>
         )}
       </main>

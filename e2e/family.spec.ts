@@ -664,3 +664,19 @@ test('another shop has its own part of the shopping list, with what else comes f
   await expect(usual).toHaveCount(0);
   await noSideScroll(page);
 });
+
+test('Get the latest: what was added elsewhere appears at once', async ({ page, context }) => {
+  const gh = gitHub(plan());
+  const put = (g: object, sha: string) => (gh.stores['cashflow-groceries']['groceries.json'] = { text: JSON.stringify({ v: 1, groceries: g }), sha });
+  const rice = { id: 'r', place: 'pantry', name: 'Rice', qty: 0, u: 1 };
+  put({ r: rice }, 'g1');
+  await gh.on(context);
+  await page.goto(`groceries/#k=${FAMILY}`);
+  await page.getByRole('tab', { name: 'Shopping list' }).click();
+  await expect(page.locator('[data-low]')).toHaveCount(1);
+  put({ r: rice, o: { id: 'o', place: 'pantry', name: 'Oats', qty: 0, u: 1 } }, 'g2');
+  await page.getByRole('button', { name: 'Get the latest' }).click();
+  await expect(page.locator('[data-low]')).toHaveCount(2, { timeout: 3000 });
+  await expect(page.getByText(/List fetched at \d\d:\d\d/)).toBeVisible();
+  await noSideScroll(page);
+});
