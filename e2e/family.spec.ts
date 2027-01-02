@@ -446,7 +446,8 @@ test('headers are closed until tapped, and open for what was just put there', as
   // added, or given another category: that header opens
   await page.getByRole('button', { name: 'Add an item' }).click();
   await page.getByRole('dialog').getByLabel('Item', { exact: true }).fill('Plums');
-  await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByRole('dialog').getByRole('tab', { name: 'Fridge' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Save in the fridge' }).click();
   await expect(page.locator('[data-cat="veg"]')).toContainText('Plums');
   await page.getByLabel('Category of Plums').filter({ visible: true }).selectOption({ label: 'Refills' });
   await expect(page.locator('[data-cat="refills"]')).toContainText('Plums');
@@ -599,4 +600,30 @@ test('the last one in the freezer and a low spice jar: take out, buy one, fill u
   await from.selectOption({ label: 'Turmeric refill, 1kg' });
   await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.locator('[data-band="fill"]')).toContainText('Basil');
+});
+
+test('adding from the wrong page: it asks where, says where it went, and can be undone; Condiments', async ({ page, context }) => {
+  const gh = gitHub(plan());
+  gh.stores['cashflow-groceries']['groceries.json'] = { text: JSON.stringify({ v: 1, groceries: { h: { id: 'h', place: 'pantry', name: 'Honey', qty: 1, u: 1 } } }), sha: 'g' };
+  await gh.on(context);
+  await page.goto(`groceries/#k=${FAMILY}`);
+  await page.getByRole('tab', { name: 'Pantry' }).click();
+  await expect(page.locator('tr.band b')).toHaveText(['Condiments']);
+  await page.getByRole('button', { name: 'Add an item' }).click();
+  const dlg = page.getByRole('dialog');
+  await dlg.getByLabel('Item', { exact: true }).fill('Cream');
+  await expect(dlg.getByRole('tab', { selected: true })).toHaveCount(0);
+  await expect(dlg.getByRole('button', { name: 'First choose where it goes' })).toBeDisabled();
+  await noSideScroll(page);
+  await dlg.getByRole('tab', { name: 'Fridge' }).click();
+  await dlg.getByRole('button', { name: 'Save and add another' }).click();
+  await expect(dlg.getByRole('tab', { name: 'Fridge' })).toHaveAttribute('aria-selected', 'true'); // a whole bag for the fridge: chosen once
+  await dlg.getByLabel('Item', { exact: true }).fill('Yogurt');
+  await dlg.getByRole('button', { name: 'Save in the fridge' }).click();
+  await expect(page.getByRole('status')).toContainText('Yogurt is in the fridge.');
+  await expect.poll(() => Object.values(gh.groceries() as Record<string, { name: string; place: string }>).map((x) => `${x.name} ${x.place}`).sort()).toEqual(['Cream fridge', 'Honey pantry', 'Yogurt fridge']);
+  await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
+  await page.getByRole('tab', { name: 'Fridge' }).click();
+  await expect(page.locator('[data-grocery]')).toHaveCount(1);
+  await expect(page.locator('[data-grocery]')).toContainText('Cream');
 });

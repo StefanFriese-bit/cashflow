@@ -48,25 +48,29 @@ export function CategoriesSheet({ state, onClose }: { state: State; onClose: () 
           Add
         </button>
       </form>
+      <p class="muted cat-tip">Tap a name to change it.</p>
       <ul class="cat-list" aria-label="All categories">
         {cats.map((c) => (
           <li key={c.id}>
             {c.id === OTHER.id ? (
               <span class="input fixed">{c.name}</span>
             ) : (
-              <input
-                key={c.name}
-                class="input"
-                aria-label={`Name of ${c.name}`}
-                defaultValue={c.name}
-                onBlur={(e) => {
-                  const v = e.currentTarget.value.trim();
-                  if (v === c.name) return;
-                  if (taken(v, cats, c.id)) e.currentTarget.value = c.name;
-                  else saveGroceryCat({ ...c, name: v });
-                }}
-                onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-              />
+              <label class="cat-name">
+                <input
+                  key={c.name}
+                  class="input"
+                  aria-label={`Name of ${c.name}`}
+                  defaultValue={c.name}
+                  onBlur={(e) => {
+                    const v = e.currentTarget.value.trim();
+                    if (v === c.name) return;
+                    if (taken(v, cats, c.id)) e.currentTarget.value = c.name;
+                    else saveGroceryCat({ ...c, name: v });
+                  }}
+                  onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+                />
+                <Icon name="edit" />
+              </label>
             )}
             <b>{count(c.id)}</b>
             <button

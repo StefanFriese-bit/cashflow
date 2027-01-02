@@ -13,7 +13,7 @@ const STANDARD: [string, string][] = [
   ['sauces', 'Oils, sauces & stock'],
   ['spices', 'Spices & herbs'],
   ['baking', 'Baking'],
-  ['spreads', 'Spreads & honey'],
+  ['spreads', 'Condiments'],
   ['snacks', 'Snacks & treats'],
   ['drinks', 'Coffee, tea & drinks'],
   ['cleaning', 'Cleaning'],

@@ -2957,3 +2957,30 @@ table.groceries tbody + tbody tr.band.tap th {
     margin-left: auto;
   }
 }
+
+.cat-tip {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+.cat-name {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+.cat-name .input {
+  padding-right: 38px;
+}
+.cat-name svg {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  width: 17px;
+  height: 17px;
+  margin-top: -8px;
+  color: var(--ink-3);
+  pointer-events: none;
+}
+.field .ch-places {
+  margin: 0;
+}

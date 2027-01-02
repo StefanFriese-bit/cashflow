@@ -357,9 +357,12 @@ test('groceries: three lists, the two-month alarm, use one up, add two in a row'
   await expect(page.getByText('Nothing listed yet.')).toBeVisible();
   await page.getByRole('button', { name: 'Add an item' }).click();
   const dlg = page.getByRole('dialog');
-  await expect(dlg.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+  await expect(dlg.getByRole('button', { name: /^Save in|^First choose/ })).toBeDisabled();
   await dlg.getByLabel('Item', { exact: true }).fill('Pasta');
   await dlg.getByLabel('How many').fill('3');
+  await expect(dlg.getByRole('button', { name: 'First choose where it goes' })).toBeDisabled();
+  await expect(dlg.getByRole('button', { name: 'Save and add another' })).toBeDisabled();
+  await dlg.getByRole('tab', { name: 'Pantry' }).click();
   await dlg.getByRole('button', { name: 'Save and add another' }).click();
   await expect(dlg.getByLabel('Item', { exact: true })).toHaveValue('');
   await dlg.getByLabel('Item', { exact: true }).fill('Honey');
@@ -367,7 +370,7 @@ test('groceries: three lists, the two-month alarm, use one up, add two in a row'
   await dlg.getByRole('tab', { name: 'Apocalypse Cupboard' }).click();
   await dlg.getByLabel('Best before').fill('2027-02-01');
   await noSideScroll(page);
-  await dlg.getByRole('button', { name: 'Save', exact: true }).click();
+  await dlg.getByRole('button', { name: /^Save in/ }).click();
   await expect(page.locator('[data-grocery]')).toHaveCount(1);
   await expect(page.locator('[data-grocery]')).toContainText('Pasta');
   await expect(menu.locator('.dot')).toHaveText('2');
@@ -375,8 +378,9 @@ test('groceries: three lists, the two-month alarm, use one up, add two in a row'
   await page.getByRole('tab', { name: 'Household' }).click();
   await page.getByRole('button', { name: 'Add an item' }).click();
   await dlg.getByLabel('Item', { exact: true }).fill('Bin liners');
+  await dlg.getByRole('tab', { name: 'Household' }).click();
   await expect(dlg.getByLabel('Best before')).toHaveCount(0);
-  await dlg.getByRole('button', { name: 'Save', exact: true }).click();
+  await dlg.getByRole('button', { name: /^Save in/ }).click();
   await expect(page.locator('[data-grocery]')).toHaveCount(1);
   await expect(menu.locator('.dot')).toHaveText('2');
   // it survives a reload, and nothing in the cash flow moved

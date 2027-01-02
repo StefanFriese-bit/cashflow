@@ -12,7 +12,7 @@ import { Field, Icon, Seg, Sheet } from '../ui';
 import { CatPick, CategoriesSheet, byCategory } from './categories';
 import { Changes } from './changes';
 import { CountSheet, CountSwitch } from './count';
-import { Shopping } from './shopping';
+import { DoneLine, Shopping, saveAll, type Done } from './shopping';
 
 const val = (e: Event) => (e.target as HTMLInputElement).value;
 const BANDS: { v: Stage; label: string }[] = [
@@ -92,6 +92,8 @@ function Stock({ state, today, section, text, onText, onPlace, opened, onOpened 
   useLeaveBox();
   const at = PLACES.find((p) => p.v === section) || PLACES[0];
   const [open, setOpen] = useState<GroceryItem | null>(null);
+  const [placed, setPlaced] = useState(false); // the next one of a row goes where the last one went
+  const [done, setDone] = useState<Done | null>(null);
   const [moving, setMoving] = useState<{ id: string; from: GroceryPlace; to: GroceryPlace } | null>(null);
   const [count, setCount] = useState<{ id: string; to: Count } | null>(null);
   const [catsOpen, setCatsOpen] = useState(false);
@@ -250,7 +252,8 @@ function Stock({ state, today, section, text, onText, onPlace, opened, onOpened 
           class="btn primary small"
           onClick={() => {
             onText(''); // or the new one could be hidden by the search
-            setOpen(blank(at.v));
+            setPlaced(false);
+            setOpen(blank('household'));
           }}
         >
           <Icon name="plus" /> Add an item
@@ -263,6 +266,7 @@ function Stock({ state, today, section, text, onText, onPlace, opened, onOpened 
           <input class="input" type="search" aria-label="Search all groceries" placeholder="Search all groceries" autoComplete="off" autoCorrect="off" value={text} onInput={(e) => onText(e.currentTarget.value)} />
         </label>
       </div>
+      <DoneLine done={done} onClose={() => setDone(null)} />
       {found && !ac && inAc.length > 0 && (
         <div class="gr-else">
           Also in:
@@ -314,7 +318,7 @@ function Stock({ state, today, section, text, onText, onPlace, opened, onOpened 
       )}
       {count && state.groceries[count.id] && <CountSheet item={state.groceries[count.id]} to={count.to} onClose={() => setCount(null)} />}
       {catsOpen && <CategoriesSheet state={state} onClose={() => setCatsOpen(false)} />}
-      {open && <GroceryEditor key={open.id} state={state} item={open} onClose={() => setOpen(null)} onNext={(place) => setOpen(blank(place))} onSaved={(x) => reveal(x.place, x.place === 'ac' ? stage(x, today) : catOf(x, cats))} />}
+      {open && <GroceryEditor key={open.id} state={state} item={open} placed={placed} onClose={() => setOpen(null)} onNext={(place) => { setPlaced(true); setOpen(blank(place)); }} onDone={setDone} onSaved={(x) => reveal(x.place, x.place === 'ac' ? stage(x, today) : catOf(x, cats))} />}
     </div>
   );
 }
@@ -450,10 +454,26 @@ function MoveSheet({ item, here, from, to, onMove, onClose }: { item: GroceryIte
   );
 }
 
-function GroceryEditor({ state, item, onClose, onNext, onSaved }: { onSaved: (x: GroceryItem) => void; state: State; item: GroceryItem; onClose: () => void; onNext: (place: GroceryPlace) => void }) {
+/** Where it is kept: the same icons as on Changes. Nothing is lit until somebody chooses. */
+function PlacePick({ value, onChange }: { value?: GroceryPlace; onChange: (p: GroceryPlace) => void }) {
+  return (
+    <div class="ch-places" role="tablist">
+      {PLACES.map((p) => (
+        <button key={p.v} type="button" role="tab" aria-label={p.label} aria-selected={value === p.v} class={`${value === p.v ? 'on' : ''} ${p.v === 'ac' ? 'ac' : ''}`} onClick={() => onChange(p.v)}>
+          <Icon name={p.v} />
+          <span>{p.short || p.label}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function GroceryEditor({ state, item, placed, onClose, onNext, onSaved, onDone }: { placed: boolean; onDone: (d: Done | null) => void; onSaved: (x: GroceryItem) => void; state: State; item: GroceryItem; onClose: () => void; onNext: (place: GroceryPlace) => void }) {
   const [d, setD] = useState(item);
   const [qty, setQty] = useState(String(item.qty));
   const isNew = !state.groceries[item.id];
+  const [chosen, setChosen] = useState(!isNew || placed); // a new one is never put anywhere by itself (Stefan 02/01/2027)
+  const the = PLACES.find((p) => p.v === d.place)?.the;
   const cats = categories(state);
   const [frozen, setFrozen] = useState(item.frozen === undefined ? '' : String(item.frozen));
   const packs = refills(state);
@@ -463,7 +483,7 @@ function GroceryEditor({ state, item, onClose, onNext, onSaved }: { onSaved: (x:
   const cold = d.place === 'fridge';
   const f = cold && frozen.trim() !== '' ? num(frozen) : undefined;
   const m = d.place !== 'ac' && min.trim() !== '' ? num(min) : undefined;
-  const ok = (m === undefined || m >= 0) && !!d.name.trim() && Number.isFinite(n) && (d.place === 'ac' ? n > 0 : n >= 0) && (f === undefined || f >= 0);
+  const ok = chosen && (m === undefined || m >= 0) && !!d.name.trim() && Number.isFinite(n) && (d.place === 'ac' ? n > 0 : n >= 0) && (f === undefined || f >= 0);
   const save = () => {
     const x: GroceryItem = {
       ...d,
@@ -476,7 +496,8 @@ function GroceryEditor({ state, item, onClose, onNext, onSaved }: { onSaved: (x:
       bb: d.bb || undefined,
       per: pack(d) > 1 ? d.per : undefined,
     };
-    saveGrocery(x);
+    if (isNew) onDone(saveAll([x], `${x.name} is in ${the}.`));
+    else saveGrocery(x);
     onSaved(x);
   };
   /** Out of the fridge altogether: the freezer's packs go along, so none drop off the list. Back again: as it was. */
@@ -489,14 +510,13 @@ function GroceryEditor({ state, item, onClose, onNext, onSaved }: { onSaved: (x:
       setFrozen('');
     }
     setD({ ...d, place });
+    setChosen(true);
   };
 
   return (
     <Sheet title={isNew ? 'Add an item' : item.name} onClose={onClose}>
-      <Field group label="Kept in">
-        <div class="gr-seg">
-          <Seg<GroceryPlace> full value={d.place} options={TABS} onChange={keepIn} />
-        </div>
+      <Field group label={isNew ? 'Where does it go?' : 'Kept in'}>
+        <PlacePick value={chosen ? d.place : undefined} onChange={keepIn} />
       </Field>
       <Field label="Item">
         <input class="input" value={d.name} autoComplete="off" onInput={(e) => setD({ ...d, name: val(e) })} />
@@ -510,7 +530,7 @@ function GroceryEditor({ state, item, onClose, onNext, onSaved }: { onSaved: (x:
           ))}
         </select>
       </Field>
-      {(d.place === 'pantry' || d.place === 'household') && packs.length > 0 && !packs.some((y) => y.id === d.id) && (
+      {chosen && (d.place === 'pantry' || d.place === 'household') && packs.length > 0 && !packs.some((y) => y.id === d.id) && (
         <Field label="Filled up from" hint="While that has enough to fill it, it is not put on the shopping list. Both need their size filled in.">
           <select class="input" value={refillOf(state, d)?.id || ''} onChange={(e) => setD({ ...d, refill: e.currentTarget.value })}>
             <option value="">No refill pack</option>
@@ -562,7 +582,7 @@ function GroceryEditor({ state, item, onClose, onNext, onSaved }: { onSaved: (x:
         </Field>
       )}
       <button class="btn primary block" disabled={!ok} onClick={() => { save(); onClose(); }}>
-        Save
+        {!isNew ? 'Save' : chosen ? `Save in ${the}` : 'First choose where it goes'}
       </button>
       {isNew ? (
         <button class="btn block" style={{ marginTop: '8px' }} disabled={!ok} onClick={() => { save(); onNext(d.place); }}>
